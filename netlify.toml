@@ -1,0 +1,3 @@
+[build]
+  command = "node netlify_site/build.mjs"
+  publish = "netlify_publish"
