@@ -5,8 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EECE 490 · Market distributions</title>
 <link rel="stylesheet" href="presentation.css">
-<script>window.MathJax = {svg:{fontCache:"local"}, options:{skipHtmlTags:["script","noscript","style","textarea","pre","code"]}};</script>
-<script async src="mathjax-tex-svg.js"></script>
 <script defer src="../market_envelopes/student_mixture.js"></script>
 <script defer src="cross_market_data.js"></script>
 <script defer src="latent_data.js"></script>
@@ -16,23 +14,15 @@
 <body>
 <main>
 <section class="slide" id="prior" data-title="Envelope example" aria-labelledby="title-prior">
-  <p class="marker">01 / Adaptive tanh</p>
   <h1 id="title-prior">Adaptive tanh envelopes</h1>
-  <div class="split">
-    <div><h2>Problem</h2><p>Use the recent envelopes of 20 stocks to forecast each stock’s future range.</p>
-    <ul class="findings">
-      <li>Previous work fit Student’s \(t\) to daily changes and tested single-stock forecasts.</li>
-      <li id="box-parameters"></li>
-    </ul></div>
-    <div class="figure"><h2 id="cover-title">Observed price and envelope</h2>
+  <div class="figure">
+      <h2 id="cover-title">Observed price and envelope</h2>
       <canvas id="cover-chart" aria-label="Observed close and adaptive tanh envelope"></canvas>
-      <p id="cover-forecast-summary" class="note"></p>
-    </div>
+      <p id="box-parameters" class="note"></p>
   </div>
 </section>
 
 <section class="slide" id="markets" data-title="Forecast demo" aria-labelledby="title-markets" hidden>
-  <p class="marker">02 / Forecasts</p>
   <h1 id="title-markets">Transformer forecasts</h1>
   <div class="split figure-row">
     <div class="figure"><h2 id="price-title">Selected stock</h2><canvas id="detail-price" aria-label="Observed price, forecast edges, and mean direction"></canvas><p class="note" id="mean-direction"></p></div>
@@ -43,7 +33,6 @@
 </section>
 
 <section class="slide" id="joint" data-title="Joint demo" aria-labelledby="title-joint" hidden>
-  <p class="marker">03 / Joint forecast</p>
   <h1 id="title-joint">Joint density over time</h1>
   <div class="split joint-demo">
     <div class="figure"><div class="figure-heading"><div><h2 id="pair-title">Joint distribution</h2><p id="pair-summary" class="note"></p></div><label>Second stock <select id="pair"></select></label></div>
@@ -52,27 +41,7 @@
   </div>
 </section>
 
-<section class="slide math-slide" id="latent-math" data-title="Latent math" aria-labelledby="title-latent-math" hidden>
-  <p class="marker">04 / Latent loss</p>
-  <h1 id="title-latent-math">Latent loss</h1>
-  <p>Let \(x\) be the square-root bin masses, and \(g(x)\in\mathbb{R}^{3}\) the smooth encoder output. Bin positions are fixed.</p>
-  <div class="display-math">\[
-    d_{\mathrm{rel}}(x,y)=
-    \frac{\lVert x-y\rVert_2}{\max\{\varepsilon,(\lVert x\rVert_2+\lVert y\rVert_2)/2\}},
-    \qquad q(x,y)=\frac{\lVert g(x)-g(y)\rVert_2}{d_{\mathrm{rel}}(x,y)+\varepsilon}.
-  \]</div>
-  <div class="display-math">\[
-    \mathcal{L}=\mathcal{L}_{\mathrm{recon}}+\alpha\mathcal{L}_{\mathrm{up}}+\beta\mathcal{L}_{\mathrm{low}}+\gamma\mathcal{L}_{\mathrm{smooth}}.
-  \]</div>
-  <div class="display-math">\[
-    \mathcal{L}_{\mathrm{smooth}}=\mathbb{E}[(q-q_{\max})_+^2]
-    +\eta\,\mathbb{E}_{\mathrm{time}}[\mathbf{1}_{\mathrm{active}}(q_{\min}-q)_+^2].
-  \]</div>
-  <p class="note">The ceiling penalizes steep secants. The floor applies only to active temporal pairs. The drift readout \(W\Delta z\) matches the changes in both envelope edges and their differences across neighbors.</p>
-</section>
-
 <section class="slide" id="latent" data-title="Latent demo" aria-labelledby="title-latent" hidden>
-  <p class="marker">05 / Latent demonstration</p>
   <h1 id="title-latent">Envelope drift in motion</h1>
   <div class="slide-controls-inline">
     <label>Path <select id="latent-view"><option value="observed">Observed</option><option value="forecast">Forecast</option></select></label>
@@ -84,11 +53,10 @@
     <div class="figure"><h2>2D projection</h2><div class="plot-wrap"><canvas id="latent-projection" class="projection" aria-label="Synchronized 2D projection of latent trajectories"></canvas><div class="tooltip" id="latent-projection-tip" hidden></div></div></div>
   </div>
   <p id="latent-forecast-caption" class="note"></p>
-  <p id="latent-diagnostics" class="note"></p>
 </section>
 </main>
 <footer class="dock">
-  <div class="slide-controls"><button id="prev" type="button" aria-label="Previous slide">‹</button><span id="slide-number"></span><button id="next" type="button" aria-label="Next slide">›</button></div>
+  <div class="slide-controls"><button id="prev" type="button" aria-label="Previous slide">‹</button><span id="slide-number"></span><button id="next" type="button" aria-label="Next slide">›</button><button id="theme" type="button" aria-label="Dark theme" aria-pressed="false">Dark</button></div>
   <div id="forecast-controls" class="forecast-controls">
     <label>Stock <select id="ticker"></select></label>
     <label>Horizon <input id="horizon" type="number" min="1" max="30" value="15"></label>

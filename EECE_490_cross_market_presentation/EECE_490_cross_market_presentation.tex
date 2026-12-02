@@ -6,18 +6,18 @@
 \usepackage{amsmath,amssymb,graphicx}
 \graphicspath{{presentation_figures/}}
 \input{example.tex}
-\title[Cross-Market Envelope Forecasting]{Cross-Market Envelope Forecasting}
-\subtitle{EECE 490 Progress Report}
+\title[Cross-Market Envelope Forecasting]{Stochastic Modeling \& Predictive Dynamics of Equity Markets}
+\subtitle{EECE 490 Progress Report \\ Cross-Market Envelope Forecasting}
 \author[C. El Haddad, A. Abdul Sater, A. Sobh]{Charbel El Haddad \quad Ali Abdul Sater \quad Ali Sobh}
 \institute[AUB]{Department of Electrical and Computer Engineering\\American University of Beirut}
 \date{December 2026}
 \begin{document}
 
-\begin{frame}{1. Previous Work \& Current Problem}
-{\large Cross-Market Envelope Forecasting}\par
-\smallskip
-{\small EECE 490 Progress Report \quad Charbel El Haddad, Ali Abdul Sater, Ali Sobh}
-\medskip
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{1. Motivation \& Previous Work}
 \begin{columns}[T]
 \begin{column}{.48\textwidth}
 \begin{block}{Previous Work}
@@ -28,9 +28,10 @@
 \end{block}
 \end{column}
 \begin{column}{.48\textwidth}
-\begin{block}{Current Problem}
+\begin{block}{This Study}
 \begin{itemize}
-\item Use 60 past sessions across 20 stocks to predict both envelope edges, up to 30 sessions ahead.
+\item Use smoother price envelopes to estimate a range of future moves.
+\item Use 60 past sessions across 20 stocks to predict both edges, up to 30 sessions ahead.
 \item Train through December 2024. Evaluate on the 2026 holdout.
 \end{itemize}
 \end{block}
@@ -117,5 +118,16 @@ Penalize steep local slopes. Apply a lower slope threshold only when the observe
 \includegraphics[width=.94\linewidth,height=.75\textheight,keepaspectratio]{latent.pdf}\\
 \small Solid lines show observed drift. Dashed lines show the 15-session forecast.\\[-.15ex]
 {\scriptsize AAPL and \PairStock, \ExampleDate. The 2D panel projects the same latent paths.}
+\end{frame}
+
+\begin{frame}[plain]
+\centering
+\usebeamercolor{structure}
+{\color{structure.fg}\LARGE Thank you}\par
+\vspace{1em}
+{\setlength{\fboxsep}{8pt}%
+\href{https://this-privilege-important-sky.trycloudflare.com/final_presentation_website/}{\colorbox{structure.fg}{\color{white}Open the live demo}}}\par
+\vspace{.65em}
+{\scriptsize\urlstyle{same}\url{https://this-privilege-important-sky.trycloudflare.com/final_presentation_website/}}
 \end{frame}
 \end{document}

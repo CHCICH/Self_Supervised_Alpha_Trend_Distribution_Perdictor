@@ -6,6 +6,30 @@ const slides = Array.from(document.querySelectorAll(".slide"));
 const ticker = $("ticker"), issue = $("issue"), pair = $("pair");
 const playbackSpeed = $("playback-speed");
 const colors = ["#225ec7","#a34889","#067a71","#b95729","#6b4db3","#157baf","#987018","#7a4e35","#474ec6","#257e32"];
+const darkColors = ["#87b7ff","#f391cd","#62d5c4","#fda676","#b99aff","#76ccff","#f6d26b","#dcb198","#a3a9ff","#a6dc8c"];
+const darkChart = {
+  "#e7f0ff":"#1f3351", "#5f6f89":"#b6c7df", "#d9e3f4":"#3f506a",
+  "#2f8c90":"#69d8d3", "#2165ce":"#86b7ff", "#aabbd5":"#8da2c4",
+  "#203755":"#f0f4fb", "#a85d16":"#ffca77", "#52627b":"#b6c7df",
+  "#2a72d98f":"#71adffac", "#637995":"#98aeca", "#9d315e":"#ff9ec7",
+  "#53627a":"#b6c7df", "#a6b7d4":"#657d9e", "#5a6d89":"#b6c7df",
+};
+const themeButton = $("theme");
+let dark = false;
+try { dark = localStorage.getItem("eece-presentation-theme") === "dark"; } catch {}
+const chartColor = color => dark ? darkChart[color] ?? color : color;
+function applyTheme() {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  themeButton.setAttribute("aria-pressed", String(dark));
+  themeButton.textContent = dark ? "Light" : "Dark";
+}
+applyTheme();
+themeButton.addEventListener("click", () => {
+  dark = !dark;
+  applyTheme();
+  try { localStorage.setItem("eece-presentation-theme", dark ? "dark" : "light"); } catch {}
+  requestRender();
+});
 const formatter = new Intl.NumberFormat("en-US",{maximumFractionDigits:2});
 const usd = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2});
 const percent = new Intl.NumberFormat("en-US",{style:"percent",maximumFractionDigits:1});
@@ -13,7 +37,7 @@ const prices = [];
 let slide = 0, playback = null, phase = 0, pending = false, pairAnchor = -1, heatRegions = [];
 const rangeCache = new Map();
 const scoreIndex = new Map(D.scores.map(row => [row.slice(0,3).join(":"),row]));
-const palette = (rank) => colors[rank % colors.length];
+const palette = rank => (dark ? darkColors : colors)[rank % colors.length];
 const historyPlot = new ProjectionView($("latent-history"), $("latent-history-tip"));
 const forecastPlot = new ProjectionView($("latent-forecast"), $("latent-forecast-tip"));
 const surfacePlot = new ProjectionView($("joint-surface"), $("joint-surface-tip"));
@@ -40,8 +64,6 @@ function route() {
   slide = Math.max(0,index);
   slides.forEach((page,i) => { page.hidden = i !== slide; });
   const current = slides[slide];
-  $("forecast-controls").hidden = current.classList.contains("math-slide");
-  if ($("forecast-controls").hidden && playback !== null) stop();
   document.title = current.dataset.title + " · EECE 490";
   $("slide-number").textContent = (slide + 1) + " / " + slides.length;
   $("prev").disabled = slide === 0;
@@ -129,7 +151,6 @@ function render() {
       $("cover-title").textContent = D.tickers[s.market] + " · Adaptive tanh";
       $("box-parameters").textContent = "Starting half-width: " + D.boxScale +
         " × median daily move. Minimum clearance ε: " + percent.format(D.epsilonFraction) + " of that half-width.";
-      $("cover-forecast-summary").textContent = "Blue-green edges use a one-sided tanh smoother. The observed close stays inside.";
       drawPrices($("cover-chart"),s,s.market,false,true);
       break;
     }
@@ -152,7 +173,7 @@ function canvasFrame(canvas) {
 }
 function stroke(ctx, points, color, width, dash = []) {
   if (!points.length) return;
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = chartColor(color);
   ctx.lineWidth = width;
   ctx.setLineDash(dash);
   ctx.beginPath();
@@ -190,12 +211,12 @@ function drawPrices(canvas, s, market, showFuture, detailed = false, mean = null
   const x = index => left + (split-left)*index/(close.length-1);
   const future = lead => split + (right-split)*lead/s.horizon;
   if (showFuture) {
-    ctx.fillStyle = "#e7f0ff";
+    ctx.fillStyle = chartColor("#e7f0ff");
     ctx.fillRect(split,top,right-split,bottom-top);
   }
   if (detailed) {
     ctx.textAlign = "right";
-    ctx.fillStyle = "#5f6f89";
+    ctx.fillStyle = chartColor("#5f6f89");
     for (let j = 0;j<=4;j++) {
       const v = lo-pad + (hi-lo+2*pad)*j/4;
       stroke(ctx,[[left,y(v)],[right,y(v)]],"#d9e3f4",1);
@@ -216,7 +237,7 @@ function drawPrices(canvas, s, market, showFuture, detailed = false, mean = null
     stroke(ctx,[[split,y(close.at(-1))],[right,y(meanPrice)]],"#a85d16",2.1);
   }
   if (detailed) {
-    ctx.fillStyle = "#52627b";
+    ctx.fillStyle = chartColor("#52627b");
     ctx.textAlign = "left";
     ctx.fillText(D.dates[start],left,bottom+14);
     ctx.textAlign = "right";
@@ -231,7 +252,7 @@ function drawMatrix(s) {
   const cell = Math.min((width-left-9)/20,(height-top-19)/20);
   heatRegions = [];
   ctx.textAlign = "right";
-  ctx.fillStyle = "#52627b";
+  ctx.fillStyle = chartColor("#52627b");
   ctx.font = "10px Segoe UI";
   for (const [i,a] of s.order.entries()) {
     ctx.fillText(D.tickers[a],left-4,top+(i+.5)*cell);
@@ -323,17 +344,17 @@ function drawMarkets(s) {
   const left = 44,right = width-13,top = 15,bottom = height-32;
   const x = p => left+(right-left)*(p+range)/(2*range);
   const y = p => bottom-(bottom-top)*p/ceiling;
-  ctx.textAlign = "right"; ctx.fillStyle = "#52627b";
+  ctx.textAlign = "right"; ctx.fillStyle = chartColor("#52627b");
   for (let i=0;i<=4;i++) {
     const p = ceiling*i/4;
     stroke(ctx,[[left,y(p)],[right,y(p)]],"#d9e3f4",1);
     ctx.fillText(percent.format(p),left-6,y(p));
   }
-  ctx.fillStyle = "#2a72d98f";
+  ctx.fillStyle = chartColor("#2a72d98f");
   mass.forEach((p,i)=>ctx.fillRect(x(values[i]),y(p),Math.max(.2,x(values[i+1])-x(values[i])-.55),bottom-y(p)));
   stroke(ctx,[[x(0),top],[x(0),bottom]],"#637995",1,[3,3]);
   if (Math.abs(mean)<range) stroke(ctx,[[x(mean),top],[x(mean),bottom]],"#9d315e",1.4,[5,3]);
-  ctx.fillStyle = "#52627b";
+  ctx.fillStyle = chartColor("#52627b");
   for (let i=0;i<=4;i++) {
     const p = range*(i/2-1);
     ctx.textAlign = i===0 ? "left" : i===4 ? "right" : "center";
@@ -415,7 +436,7 @@ function drawProjection(items, dimensions, span) {
   const scale = .4*Math.min(width,height)/span;
   const [a,b] = dimensions;
   const project = xyz => [width/2+xyz[a]*scale,height/2-xyz[b]*scale];
-  ctx.fillStyle = "#53627a";
+  ctx.fillStyle = chartColor("#53627a");
   ctx.textAlign = "left";
   stroke(ctx,[[25,height/2],[width-22,height/2]],"#a6b7d4",1);
   stroke(ctx,[[width/2,21],[width/2,height-24]],"#a6b7d4",1);
@@ -470,12 +491,7 @@ function drawLatent(s) {
   }
   (showForecast ? forecastPlot : historyPlot).frame(items,["Latent 1","Latent 2","Latent 3"],{span:latentSpan});
   drawProjection(items,$("projection").value.split(",").map(Number),latentSpan);
-  $("latent-forecast-caption").textContent = (showForecast ? s.model+" forecasts" : "Observed envelopes")+" · "+D.dates[s.session]+
-    " · Playback interpolates between saved states. Hover for the source date or lead.";
-  const diagnostic = L.diagnostics;
-  $("latent-diagnostics").textContent = "2026 checks · Neighbor slope p95 "+tickValue(diagnostic.localP95)+
-    " · Temporal slope p95 "+tickValue(diagnostic.temporalP95)+
-    " · Active temporal median "+tickValue(diagnostic.activeMedian);
+  $("latent-forecast-caption").textContent = (showForecast ? s.model+" forecasts" : "Observed envelopes")+" · "+D.dates[s.session];
 }
 
 

@@ -85,7 +85,7 @@ class ProjectionView {
         height * .56 - (z * cp - depth * sp) * scale, depth * cp + z * sp];
     };
     this.hover = [];
-    ctx.fillStyle = "#5a6d89";
+    ctx.fillStyle = chartColor("#5a6d89");
     ctx.textAlign = "left";
     for (const [i, label] of this.axes.entries()) {
       const a = [0,0,0], b = [0,0,0];
@@ -147,7 +147,7 @@ class ProjectionView {
         }
       }
     }
-    ctx.fillStyle = "#52627b";
+    ctx.fillStyle = chartColor("#52627b");
     ctx.textAlign = "left";
     ctx.fillText("Drag to rotate · Scroll to zoom · Double-click to reset", 12, height - 13);
   }
