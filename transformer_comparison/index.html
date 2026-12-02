@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time2Vec Transformer comparison</title>
+<link rel="stylesheet" href="../market_envelopes/gallery.css">
+<style>
+.model-key{display:flex;gap:10px 19px;flex-wrap:wrap;font-size:.88rem}
+.model-key span{display:flex;gap:7px;align-items:center}
+table{border-collapse:collapse;width:100%;font-size:.88rem;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 9px;border-bottom:1px solid var(--border)}
+th:first-child,td:first-child{text-align:left}
+.table-wrap{overflow:auto}
+.best{color:#5ddbd1;font-weight:700}
+#loss-plot{display:block;width:100%;max-height:230px;margin-bottom:12px}
+</style>
+<script defer src="data.js"></script>
+<script defer src="gallery.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <p class="eyebrow">EECE 490 · Forecast comparison</p>
+  <h1>Time2Vec Transformer</h1>
+  <p>2026 held-out forecasts for 20 technology stocks. Compare the causal Transformer with the RNN and LSTM.</p>
+</header>
+<section class="chart-card" aria-labelledby="chart-title">
+  <div class="controls">
+    <label>Stock <select id="stock"></select></label>
+    <label>Target <select id="target"><option value="open">Open</option><option value="close" selected>Close</option><option value="high_low_range">High–low range</option></select></label>
+    <label>Block size <select id="block"></select></label>
+    <label>Date range <select id="period"><option value="all">All of test set</option><option value="first">First four months</option><option value="last">October 13–November 13</option></select></label>
+  </div>
+  <div class="chart-heading"><h2 id="chart-title"></h2><span id="unit">USD per share</span></div>
+  <div class="plot"><canvas id="chart" role="img" aria-label="Actual values and three forecast series"></canvas><div id="tooltip" hidden></div></div>
+  <div class="model-key" id="legend"></div>
+</section>
+<section class="notes" aria-labelledby="loss-title">
+  <div class="chart-heading"><h2 id="loss-title">Mean squared error</h2>
+  <label>Scope <select id="scope"><option value="stock">Selected stock</option><option value="all">All 20 stocks</option></select></label></div>
+  <p id="loss-caption"></p>
+  <svg id="loss-plot" role="img" aria-label="Mean squared error by forecast lead" viewBox="0 0 620 165"></svg>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Lead</th><th scope="col">RNN</th><th scope="col">LSTM</th><th scope="col">Transformer</th></tr></thead><tbody id="losses"></tbody></table></div>
+  <p><a href="test_mse.csv">MSE CSV</a> · <a href="block_predictions.csv">Forecast CSV</a> · <a href="model_selection.csv">Training epochs CSV</a></p>
+</section>
+<section class="notes"><details><summary>Evaluation protocol</summary>
+<p>One Transformer per stock. Train through December 31, 2025. Each block uses the preceding 60 actual sessions, with the model weights fixed. New actual observations enter the next forecast only after the current block is complete. The same model produces the 30-session path directly, and each block uses the required prefix. Time2Vec learns one linear term and periodic terms from position within the 60-session history.</p>
+<p>Vertical guides indicate new blocks where spacing permits. Lead 1 means the first session after the block issue date. The loss table uses the full test set regardless of zoom. Pooled MSE is in USD² per share² and gives larger dollar errors more influence.</p>
+</details></section>
+<p class="related"><a href="../market_envelopes/index.html">Historical market envelopes</a></p>
+</main>
+</body>
+</html>

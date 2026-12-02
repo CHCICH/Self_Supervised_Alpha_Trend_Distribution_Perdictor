@@ -1,0 +1,33 @@
+.setup{margin-bottom:14px}
+.setup form{margin:0}
+.add-button{background:#99dcef;color:#142430;font-weight:700;border-color:#99dcef}
+#methods,#probabilities{padding:0;margin:11px 0 0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}
+.method-chip{display:flex;align-items:center;gap:6px;padding:3px 3px 3px 8px;border:1px solid var(--border);border-radius:6px;font-size:.84rem}
+.method-chip button{padding:0 6px;color:var(--muted);background:none;border:0}
+.method-mark{display:inline-block;width:9px;height:9px;flex:none;border-radius:50%;background:var(--method)}
+#method-status:empty{display:none}
+#method-status,#issue-date,#distribution-date,.axis-caption,.plot-key,#probabilities{font-size:.83rem;color:var(--muted);margin-bottom:0}
+.setup p,.axis-caption,.chart-heading p{margin-top:4px}
+.forecast-grid{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
+.forecast-grid .chart-heading{margin-top:0}
+#distribution-chart,#price-chart{height:clamp(300px,47vh,460px)}
+.plot-key{display:flex;flex-wrap:wrap;gap:4px 14px}
+#price-tip{position:absolute;top:3px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:.8rem;pointer-events:none;max-width:100%}
+#probabilities{display:grid;margin-bottom:12px}
+#probabilities li{display:flex;align-items:center;gap:7px}
+.trend-controls,.mixture-controls{border-top:1px solid var(--border);padding-top:11px;margin-top:13px}
+input[type=number]{width:3.9rem;padding:4px 5px;font:inherit;color:var(--text);background:#222e3d;border:1px solid #45576b;border-radius:5px}
+input[type=number]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:900px){.forecast-grid{grid-template-columns:1fr}}
+.bin-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.bin-controls output{min-width:0;text-align:center}
+.interval-card{margin-top:14px}
+.interval-card .chart-heading{margin-top:0}
+#coverage-period,#coverage-realized{font-size:.85rem;color:var(--muted)}
+.interval-table{overflow-x:auto}
+.interval-table table{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:tabular-nums}
+.interval-table th,.interval-table td{text-align:right;padding:8px 9px;border-bottom:1px solid var(--border);white-space:nowrap}
+.interval-table th:first-child{text-align:left}
+.interval-table .method-mark{margin-right:6px}
+.coverage-hit{color:#71e3d2}
+.coverage-miss{color:#f8c270}

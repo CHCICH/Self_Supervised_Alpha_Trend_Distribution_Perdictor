@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market envelopes</title>
+<link rel="stylesheet" href="gallery.css">
+<script defer src="data.js"></script>
+<script defer src="forecast_paths.js"></script>
+<script defer src="student_mixture.js"></script>
+<script defer src="distribution.js"></script>
+<script defer src="gallery.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <p class="eyebrow">EECE 490 · Exploratory analysis</p>
+  <h1>Market envelopes</h1>
+  <p>Compare custom envelopes and standard price channels across 20 technology stocks.</p>
+</header>
+<div class="analysis-grid">
+<section class="chart-card" aria-labelledby="chart-title">
+  <div class="controls">
+    <label>Stock <select id="stock"></select></label>
+    <label>View <select id="span"><option value="252">252 sessions</option><option value="21">21 sessions</option><option value="63">63 sessions</option><option value="504">504 sessions</option><option value="all">Full history</option></select></label>
+    <label>Stage <select id="stage"><option value="band">Final envelope</option><option value="smooth">Smoother preview before clearance</option><option value="raw">Before smoothing</option></select></label>
+    <label><input id="overlay" type="checkbox"> Show raw bounds as dashed lines</label>
+  </div>
+  <div class="chart-heading">
+    <div><h2 id="chart-title"></h2><div id="dates"></div></div>
+    <span class="price-key">Daily close · USD</span>
+  </div>
+  <div class="plot">
+    <canvas id="chart" role="img" aria-label="Closing price and selected upper and lower envelopes"></canvas>
+    <div id="tooltip" hidden></div>
+  </div>
+  <div class="transport">
+    <button id="play" type="button" aria-pressed="false">▶ Play</button>
+    <label class="playback-speed">Speed
+      <select id="playback-speed">
+        <option value="1">1 session/sec</option>
+        <option value="2">2 sessions/sec</option>
+        <option value="4" selected>4 sessions/sec</option>
+        <option value="8">8 sessions/sec</option>
+        <option value="16">16 sessions/sec</option>
+      </select>
+    </label>
+    <label for="timeline">End date</label>
+    <input id="timeline" type="range" min="0" value="0">
+    <output id="day" for="timeline"></output>
+  </div>
+  <fieldset id="methods"><legend>Envelopes on chart</legend></fieldset>
+  <fieldset class="tolerance"><legend>Padding adjustment per edge</legend>
+    <label for="adaptive-padding">Adaptive <input type="range" id="adaptive-padding" min="-95" max="600" step="5" value="0"> <output id="adaptive-tolerance" for="adaptive-padding"></output></label>
+    <label for="bezier-padding">Bézier <input type="range" id="bezier-padding" min="-95" max="600" step="5" value="0"> <output id="bezier-tolerance" for="bezier-padding"></output></label>
+    <label for="epsilon">Minimum gap ε <input type="range" id="epsilon" min="0" max="400" step="1" value="10"> <output id="epsilon-value" for="epsilon"></output></label>
+    <label for="reset-threshold">Adaptive reset rate <input type="range" id="reset-threshold" min="25" max="500" step="5" value="100"> <output id="reset-threshold-value" for="reset-threshold"></output></label>
+  </fieldset>
+  <p id="details"></p>
+</section>
+<section class="chart-card distribution-card" aria-labelledby="distribution-title">
+  <h2 id="distribution-title">Distribution of price change</h2>
+  <p id="mixture-date"></p>
+  <div class="controls">
+    <label>Source <select id="mixture-source"><option value="forecast">Forecast at selected close</option><option value="historical">Historical reconstruction</option></select></label>
+    <label>Model <select id="mixture-model"><option value="1">RNN</option><option value="2">LSTM</option><option value="0">Linear regression</option><option value="3">Persistence</option></select></label>
+    <label>Leads <select id="mixture-leads"><option value="window">Weighted window</option><option value="terminal">Terminal only</option></select></label>
+  </div>
+  <div class="distribution-plot"><canvas id="distribution-chart" role="img" aria-label="Weighted Student t distributions of price change"></canvas><div id="mixture-tip" hidden></div></div>
+  <p id="distribution-summary" role="status"></p>
+  <button id="latest-forecast" type="button">Go to latest forecast date</button>
+  <fieldset id="mixture-settings"><legend>Mixture settings</legend>
+    <label>Horizon ΔT <input type="range" id="mixture-horizon" min="1" max="30" value="15"><output id="mixture-horizon-value"></output></label>
+    <label>Daily retention <input type="range" id="mixture-retention" min="0" max="1" step=".01" value=".90"><output id="mixture-retention-value"></output></label>
+    <label>Degrees of freedom ν <input type="range" id="mixture-df" min="1" max="60" value="5"><output id="mixture-df-value"></output></label>
+    <label>Probability per tail <input type="range" id="mixture-tail" min="1" max="25" value="10"><output id="mixture-tail-value"></output></label>
+    <label>Histogram bins <input type="range" id="mixture-bins" min="12" max="120" step="1" value="45"><output id="mixture-bins-value"></output></label>
+  </fieldset>
+  <p class="mixture-legend"><span class="adaptive-mark">Adaptive reset + tanh</span><span class="bezier-mark">Rolling extrema + Bézier</span></p>
+</section>
+</div>
+<section class="notes">
+  <details>
+    <summary>How the envelopes were built</summary>
+    <ul>
+      <li><strong>Gaussian offset.</strong> Smooth close ± δ with a Gaussian filter with a 5-session standard deviation.</li>
+      <li><strong>Local polynomial offset.</strong> Smooth close ± δ with a quadratic Savitzky–Golay filter over 21 sessions.</li>
+      <li><strong>Rolling extrema + Bézier.</strong> Use each centered 21-session minimum and maximum, offset both by δ, and connect adjacent bounds with cubic Bézier segments.</li>
+      <li><strong>Adaptive reset + tanh.</strong> The raw box recenters as soon as the straight line between closes reaches ε from an edge. If the chosen δ is too small, the effective starting half-width increases. A steep move can trigger several resets. The smoothed preview uses a tanh filter. The raw and final stages enforce the minimum gap.</li>
+      <li><strong>Bollinger Bands.</strong> Trailing 20-session mean ± two population standard deviations.</li>
+      <li><strong>Keltner Channels.</strong> 20-session EMA ± twice the 20-session Wilder ATR.</li>
+      <li><strong>Donchian Channels.</strong> Trailing 20-session high and low using intraday prices.</li>
+    </ul>
+    <p>Per stock, δ is twice the median absolute daily close change through 2025, with a one-cent floor on the median. Thresholds were selected from 0.5, 1, 2, 3 and 4 times that median using pre-2026 history. The score adds normalized average band width to five times normalized second-difference roughness.</p>
+    <p>Adaptive padding changes the starting δ and recalculates when the box resets. Bézier padding changes the offset from the rolling extrema. The final stage still enforces strict clearance, so tighter padding can reach a floor. Select Before smoothing for the standard channel formulas. Their Final envelope view adds historical clearance and Bézier interpolation.</p>
+    <p>Centered filters and the clearance step use nearby observations on both sides, so playback reveals a historical reconstruction.</p>
+  </details>
+</section>
+<section class="notes"><details><summary>How the distributions were built</summary>
+  <p>For each lead j from 1 through ΔT, subtract the selected session’s close from both envelope edges. The Student’s t component has its location at their midpoint and its scale chosen so the edges are its lower and upper tail quantiles. Components are mixed with normalized weights proportional to retention^(j−1). Histogram bins sum the probability mass from every component.</p>
+  <p>This describes the price change at a randomly weighted lead in the selected window. With retention set to 1 and ΔT greater than one, all leads count equally. With ΔT set to 1, the plot shows the first lead alone. The component at a specific longer lead can be viewed using the terminal-only option.</p>
+  <p>Forecast mode uses a single issue date and the 2020–2024 trained model’s direct multi-session path. The padding and ε controls can adjust the predicted spread. Their historical clearance guarantee applies only where prices have been observed. The reset threshold applies to the historical box. Historical mode uses reconstructed future edges for comparison.</p>
+</details></section>
+<p class="related"><a href="../transformer_comparison/index.html">Time2Vec Transformer comparison</a></p>
+<p class="related"><a href="../envelope_forecasts/index.html">2026 envelope forecasts</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026 envelope forecasts</title>
+<link rel="stylesheet" href="../market_envelopes/gallery.css">
+<style>
+#forecast-key{margin:12px 0 0}
+#forecast-notes{color:var(--muted);font-size:.86rem;margin:10px 0 0}
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
+th:first-child{text-align:left}
+.best{color:#5ddbd1;font-weight:700}
+#tooltip{white-space:normal;max-width:min(100%,310px)}
+</style>
+<script defer src="data.js"></script>
+<script defer src="gallery.js"></script>
+</head>
+<body>
+<main>
+<header>
+ <p class="eyebrow">EECE 490 · Forecast comparison</p>
+ <h1>2026 envelope forecasts</h1>
+ <p>Predict the upper and lower edges of three historical closing-price envelopes.</p>
+</header>
+<section class="chart-card" aria-labelledby="chart-title">
+ <div class="controls">
+  <label>Stock <select id="stock"></select></label>
+  <label>Envelope <select id="envelope"><option value="bezier">Rolling extrema + Bézier</option><option value="adaptive">Adaptive reset + tanh</option><option value="sigmoid">Adaptive reset + sigmoid</option></select></label>
+  <label>Block <select id="block"></select></label>
+  <label>View <select id="view"><option value="all">Full 2026 test</option><option value="first">First 60 sessions</option><option value="last">Last 60 sessions</option></select></label>
+ </div>
+ <div class="chart-heading"><div><h2 id="chart-title"></h2><div id="dates"></div></div><span class="price-key">Actual close · USD</span></div>
+ <div class="plot"><canvas id="chart" role="img" aria-label="Actual closing prices, reference envelope and predicted upper and lower edges"></canvas><div id="tooltip" hidden></div></div>
+ <fieldset id="forecast-key"><legend>Bands on chart</legend></fieldset>
+ <p id="forecast-notes">The shaded tail is awaiting mature reference bounds. Forecasts and actual closing prices are shown through November 13.</p>
+</section>
+<section class="notes">
+ <div class="chart-heading"><h2>Holdout scores</h2><label>Scope <select id="scope"><option value="stock">Selected stock</option><option value="all">All 20 stocks</option></select></label></div>
+ <p id="score-caption"></p>
+ <div class="table-wrap"><table>
+  <thead><tr><th scope="col">Model</th><th scope="col" id="lower-label">Lower MSE</th><th scope="col" id="upper-label">Upper MSE</th><th scope="col" id="mse-label">Mean edge MSE</th><th scope="col">Close coverage</th><th scope="col">Mean width</th></tr></thead>
+  <tbody id="scores"></tbody>
+ </table></div>
+ <p><a href="metrics.csv">Scores CSV</a> · <a href="predictions.csv">Forecasts CSV</a></p>
+</section>
+<section class="notes"><details><summary>Training and evaluation</summary>
+<p>The three models learn from September 2020 through December 2024 only. RNN and LSTM epochs were chosen using the second half of 2024, then the models were refit. During the 2026 test, models take the last 60 observed open, close and high–low range values and issue the entire block at once. Actuals revealed during a block can enter the following block. Observed 2025 prices can enter rolling inputs, with the model weights fixed.</p>
+<p>The regression is affine in the input features for the center offset and log half-width. All three trained models predict those quantities for every envelope and lead, then convert them to ordered bounds. Persistence shifts the last fully observable reference band by the subsequent change in close and holds it fixed across the block.</p>
+<p>These forecasts use the default padding and envelope parameters calibrated through 2024. Historical reference bounds are reconstructed with up to 10 later sessions. Training windows require every target to mature before the cutoff. MSE averages squared errors at the two edges. For all-stock comparisons, each stock’s MSE is divided by the square of its pre-2025 median absolute daily close change and the normalized errors are averaged equally across stocks. Coverage is the share of closing prices inside the predicted band.</p>
+</details></section>
+<p class="related"><a href="../market_envelopes/index.html">Historical market envelopes</a></p>
+</main>
+</body>
+</html>

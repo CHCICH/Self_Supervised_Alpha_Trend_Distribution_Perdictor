@@ -1,0 +1,12 @@
+.joint-card{margin-top:14px}
+.joint-card .chart-heading{margin-top:0}
+#joint-context{color:var(--muted);font-size:.85rem}
+.joint-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;margin-top:20px}
+.joint-grid h3{font-size:1rem;margin:0}
+.joint-plot{position:relative}
+#joint-heatmap{height:auto;aspect-ratio:1;max-height:555px}
+#joint-histogram{height:clamp(240px,40vh,360px)}
+#joint-heat-tip{position:absolute;top:4px;max-width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.8rem;pointer-events:none}
+#joint-table{margin-top:12px}
+#joint-scenario-label[hidden]{display:none}
+@media(max-width:900px){.joint-grid{grid-template-columns:1fr}}

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market envelope forecasts</title>
+<link rel="stylesheet" href="gallery.css">
+<link rel="stylesheet" href="forecast_view.css">
+<link rel="stylesheet" href="joint_forecast.css">
+<script defer src="forecast_paths.js"></script>
+<script defer src="student_mixture.js"></script>
+<script defer src="interval_baseline.js"></script>
+<script defer src="interval_benchmark.js"></script>
+<script defer src="market_dependence.js"></script>
+<script defer src="joint_forecast.js"></script>
+<script defer src="forecast_view.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <p class="eyebrow">EECE 490 · Forecast comparison</p>
+  <h1>Market envelope forecasts</h1>
+</header>
+<section class="chart-card setup" aria-label="Forecast setup">
+  <div class="controls">
+    <label>Stock <select id="stock"></select></label>
+    <form id="add-form" class="controls">
+      <label>Envelope <select id="envelope"><option value="1">Adaptive + tanh</option><option value="2">Adaptive + sigmoid</option><option value="0">Rolling extrema + Bézier</option></select></label>
+      <label>Predictor <select id="predictor"><option value="1">RNN</option><option value="2">LSTM</option><option value="3">Persistence</option></select></label>
+      <button type="submit" class="add-button">Add method</button>
+    </form>
+  </div>
+  <ul id="methods" aria-label="Added forecast methods"></ul>
+  <p id="method-status" role="status"></p>
+</section>
+<div class="analysis-grid forecast-grid">
+  <section class="chart-card" aria-labelledby="price-title">
+    <div class="chart-heading"><div><h2 id="price-title">Closing price and forecasts</h2><p id="issue-date"></p></div><span class="price-key">Observed close</span></div>
+    <div class="plot"><canvas id="price-chart" role="img" aria-label="Observed closing price, forecast upper and lower bounds, and sideways price-change distributions"></canvas><div id="price-tip" hidden></div></div>
+    <div class="plot-key"><span>Dashed edges · 80% lead intervals</span><span>Sideways bars · mixture histogram</span><span>Connected dots · sampled paths</span></div>
+    <div class="transport">
+      <button id="play" type="button" aria-pressed="false">▶ Play</button>
+      <label class="playback-speed">Speed <select id="playback-speed"><option value="1">1 session/sec</option><option value="2" selected>2 sessions/sec</option><option value="4">4 sessions/sec</option><option value="8">8 sessions/sec</option><option value="16">16 sessions/sec</option></select></label>
+      <label for="timeline">Issue date</label><input id="timeline" type="range" min="0" value="0">
+    </div>
+    <div class="controls trend-controls">
+      <label>Sample every <input type="number" id="sample-step" min="1" max="30" value="5"> sessions</label>
+      <button id="resample" type="button">Resample paths</button>
+    </div>
+  </section>
+  <section class="chart-card distribution-card" aria-labelledby="distribution-title">
+    <div class="chart-heading"><div><h2 id="distribution-title">Price-change distribution</h2><p id="distribution-date"></p></div></div>
+    <div class="distribution-plot"><canvas id="distribution-chart" role="img" aria-label="Fixed-axis histogram of weighted Student t forecasts"></canvas><div id="mixture-tip" hidden></div></div>
+    <p class="axis-caption" id="histogram-scale"></p>
+    <ul id="probabilities" aria-label="Probability of an increase"></ul>
+    <div class="controls mixture-controls">
+      <label>Horizon ΔT <input type="number" id="horizon" min="1" max="30" value="15"> sessions</label>
+      <label>Daily retention <input type="number" id="retention" min="0" max=".99" step=".01" value=".9" title="Weight multiplier for each additional session"></label>
+      <label>t degrees of freedom <input type="number" id="degrees" min="1" max="60" value="5"></label>
+      <div class="bin-controls"><button id="fewer-bins" type="button">Fewer bins</button><output id="bin-count" aria-live="polite"></output><button id="more-bins" type="button">More bins</button></div>
+    </div>
+  </section>
+</div>
+<section class="chart-card interval-card" aria-labelledby="coverage-title">
+  <div class="chart-heading"><div><h2 id="coverage-title">80% interval benchmark</h2><p id="coverage-period"></p></div></div>
+  <p id="coverage-realized"></p>
+  <div class="interval-table"><table>
+    <thead><tr><th scope="col">Method</th><th scope="col">Inside · target 80%</th><th scope="col">Below</th><th scope="col">Above</th><th scope="col">Avg. width</th><th scope="col" title="Width plus ten times the distance outside the band. Lower is better.">Interval score ↓</th><th scope="col">Selected issue</th></tr></thead>
+    <tbody id="coverage-rows"></tbody>
+  </table></div>
+  <p class="axis-caption">Scores use the selected lead ΔT. The historical baseline uses price-change quantiles from data through 2024. Lower interval scores reward narrow bands and penalize misses.</p>
+</section>
+<section class="chart-card joint-card" aria-labelledby="joint-title">
+  <div class="chart-heading"><div><h2 id="joint-title">20-stock joint forecast</h2><p id="joint-context"></p></div></div>
+  <div class="controls">
+    <label>Added method <select id="joint-method"></select></label>
+    <label><input id="joint-conditional" type="checkbox"> Condition on selected stock</label>
+    <label id="joint-scenario-label" hidden>Selected stock move (%) <input id="joint-scenario" type="number" min="-80" max="80" step=".5" value="5"></label>
+    <button id="joint-run" type="button" class="add-button">Run joint forecast</button>
+  </div>
+  <div class="joint-grid">
+    <div>
+      <h3>Return correlation matrix</h3>
+      <p id="correlation-context" class="axis-caption"></p>
+      <div class="joint-plot"><canvas id="joint-heatmap" role="img" aria-label="Pairwise correlations of historical stock returns"></canvas><div id="joint-heat-tip" hidden></div></div>
+      <p class="axis-caption" id="correlation-selection" aria-live="polite"></p>
+    </div>
+    <div>
+      <h3>Equal-weight portfolio return</h3>
+      <p class="axis-caption">Simulated returns across the same 20 stocks</p>
+      <canvas id="joint-histogram" role="img" aria-label="Histogram of simulated joint portfolio returns"></canvas>
+      <p id="joint-status" class="axis-caption" role="status"></p>
+    </div>
+  </div>
+  <div class="interval-table" id="joint-table" hidden>
+    <table><thead><tr><th scope="col">Stock</th><th scope="col">Correlation with anchor</th><th scope="col">Median return</th><th scope="col">80% scenario interval</th><th scope="col">Chance of rising</th></tr></thead><tbody id="joint-rows"></tbody></table>
+  </div>
+</section>
+<p class="related"><a href="historical.html">Historical envelope explorer</a> · <a href="../envelope_forecasts/index.html">Backtest scores</a></p>
+</main>
+</body>
+</html>

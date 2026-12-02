@@ -1,0 +1,58 @@
+:root{color-scheme:dark;--bg:#10151c;--card:#171e28;--border:#303c4c;--muted:#b5c0ce;--text:#f0f3f7;--accent:#99dcef}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;line-height:1.5}
+main{max-width:1250px;margin:0 auto;padding:38px clamp(14px,3.5vw,48px) 40px}
+header{margin-bottom:22px}
+header p{margin:7px 0;color:var(--muted)}
+.eyebrow{font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+h1{margin:0;font-size:clamp(2rem,4vw,3.25rem);line-height:1.1;letter-spacing:-.045em}
+h2{margin:0;font-size:clamp(1.05rem,3vw,1.45rem)}
+.chart-card,.notes{border:1px solid var(--border);background:var(--card);border-radius:14px}
+.chart-card{padding:clamp(12px,2vw,23px)}
+.controls,.transport,.chart-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.controls label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.88rem}
+select,button{font:inherit;color:var(--text);border:1px solid #45576b;background:#222e3d;border-radius:7px;padding:7px 10px}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.chart-heading{justify-content:space-between;margin:19px 0 7px}
+#dates,#details,.price-key,.transport,output{font-size:.85rem;color:var(--muted)}
+.price-key:before{content:"";display:inline-block;width:16px;border-top:2px solid #f2f5fa;vertical-align:middle;margin-right:7px}
+.plot{position:relative}
+canvas{display:block;width:100%;height:clamp(270px,45vh,455px)}
+#tooltip{position:absolute;top:12px;pointer-events:none;padding:7px 10px;border:1px solid var(--border);background:var(--bg);border-radius:6px;font-size:.82rem;white-space:nowrap}
+.transport{margin-top:12px}
+.playback-speed{display:flex;align-items:center;gap:6px}
+.playback-speed select{padding:5px 7px}
+.transport input{flex:1;min-width:110px;accent-color:var(--accent)}
+output{min-width:87px;font-variant-numeric:tabular-nums}
+fieldset{display:flex;gap:8px 17px;flex-wrap:wrap;margin:14px 0 0;padding:8px 0 0;border:0;border-top:1px solid var(--border)}
+legend{font-size:.8rem;padding-right:7px;color:var(--muted)}
+fieldset label{display:flex;align-items:center;gap:5px;font-size:.88rem;cursor:pointer}
+fieldset input{margin:0 2px 0 0;accent-color:var(--color)}
+.tolerance input{width:clamp(75px, 14vw, 145px);accent-color:var(--accent)}
+.tolerance output{min-width:55px}
+.swatch{width:13px;border-top:2px solid var(--color)}
+#details{margin:12px 0 0}
+.notes{margin-top:14px;padding:13px 19px;color:var(--muted)}
+summary{cursor:pointer;color:var(--text);font-weight:600}
+.notes p,.notes li{font-size:.9rem}
+a{color:var(--accent)}
+.related{margin:14px 0 0;font-size:.88rem}
+.analysis-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;align-items:start}
+.distribution-card .controls{row-gap:8px}
+.distribution-card .controls select{max-width:100%}
+.distribution-plot{position:relative;margin-top:14px}
+#distribution-chart{height:clamp(250px,40vh,360px)}
+#mixture-date,#distribution-summary,.mixture-legend{color:var(--muted);font-size:.85rem;margin:8px 0}
+#distribution-summary{min-height:2.4em}
+#mixture-settings{display:grid;gap:8px}
+#mixture-settings label{display:grid;grid-template-columns:minmax(115px,1fr) minmax(50px,1fr) 69px;align-items:center}
+#mixture-settings input{width:100%;accent-color:var(--accent)}
+#mixture-settings output{text-align:right;min-width:0}
+.mixture-legend{display:flex;gap:8px 16px;flex-wrap:wrap}
+.mixture-legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--legend);margin-right:6px}
+.adaptive-mark{--legend:#fa90a9}
+.bezier-mark{--legend:#bf9fff}
+#mixture-tip{position:absolute;top:3px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:.8rem;pointer-events:none;max-width:100%}
+@media(max-width:900px){.analysis-grid{grid-template-columns:1fr}}
+@media(max-width:550px){main{padding-top:22px}.chart-heading{margin-top:13px}.controls{gap:7px}.controls label{gap:4px}.transport{gap:7px}}

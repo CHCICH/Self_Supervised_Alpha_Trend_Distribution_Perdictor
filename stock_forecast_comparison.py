@@ -113,7 +113,7 @@ def as_tensor(values):
     return torch.tensor(values, dtype=torch.float32)
 
 
-def neural_fit(train, cell, seed, epochs, validation_values=None):
+def neural_fit(train, cell, seed, epochs, validation_values=None, *, model_factory=None):
     inputs, delta = training_windows(train)
     center = train.mean(axis=0)
     scale = train.std(axis=0)
@@ -121,7 +121,7 @@ def neural_fit(train, cell, seed, epochs, validation_values=None):
     x, y = as_tensor((inputs - center) / scale), as_tensor(delta / delta_scale)
     torch.manual_seed(seed)
     order = torch.Generator().manual_seed(seed)
-    model = Recurrent(cell)
+    model = Recurrent(cell) if model_factory is None else model_factory()
     optimizer = torch.optim.Adam(model.parameters(), lr=0.003)
 
     if validation_values is not None:
