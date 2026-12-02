@@ -2,6 +2,7 @@
 
 import csv
 import json
+import sys
 
 import numpy as np
 import torch
@@ -22,6 +23,9 @@ LATENT_LEADS = np.array([1, 3, 6, 10, 15, 20, 25, 30])
 BINS = np.r_[-5., np.linspace(-.40, .40, 49), 5.]
 WEIGHTS = .90 ** np.arange(WINDOW - 1, -1, -1)
 WEIGHTS /= WEIGHTS.sum()
+SLOPE_MAX = 2.5
+SLOPE_MIN = .25
+SLOPE_EPS = .002
 
 
 def panel_envelopes(closes, train_end):
@@ -218,6 +222,14 @@ class LatentModel(nn.Module):
         self.velocity = nn.Linear(3, 2, bias=False)
 
 
+def secant_slope(x, y, z, w):
+    # Bin positions are constant across observations. Use the sqrt-masses only.
+    a, b = x[..., 1::2], y[..., 1::2]
+    size = (a.norm(dim=-1) + b.norm(dim=-1)) / 2
+    distance = (a-b).norm(dim=-1) / size.clamp_min(SLOPE_EPS)
+    return (z-w).norm(dim=-1) / (distance + SLOPE_EPS)
+
+
 def latent_fit(X, drift, stocks):
     torch.manual_seed(491)
     model = LatentModel(X.shape[1])
@@ -233,12 +245,23 @@ def latent_fit(X, drift, stocks):
             i = index + stocks
             j = near[index]
             z = model.encoder(x[i])
-            v = z - model.encoder(x[i - stocks])
-            vj = model.encoder(x[j]) - model.encoder(x[j - stocks])
+            prev = model.encoder(x[i - stocks])
+            neighbor = model.encoder(x[j])
+            v = z - prev
+            vj = neighbor - model.encoder(x[j - stocks])
             reconstruction = nn.functional.mse_loss(model.decoder(z)[:, 1::2], x[i, 1::2])
             drift_loss = nn.functional.mse_loss(model.velocity(v), y[i])
             local_loss = nn.functional.mse_loss(model.velocity(v - vj), y[i] - y[j])
-            loss = reconstruction + .025 * drift_loss + .025 * local_loss
+            local = secant_slope(x[i], x[j], z, neighbor)
+            temporal = secant_slope(x[i], x[i - stocks], z, prev)
+            ceiling = (local.sub(SLOPE_MAX).relu().square().mean() +
+                       temporal.sub(SLOPE_MAX).relu().square().mean())
+            # Only require movement when the envelope edges and histogram both move.
+            active = (y[i].norm(dim=-1) > .5) & (
+                (x[i, 1::2] - x[i - stocks, 1::2]).norm(dim=-1) > .01
+            )
+            floor = (SLOPE_MIN - temporal).relu().square().masked_fill(~active, 0).mean()
+            loss = reconstruction + .025 * (drift_loss + local_loss) + .035 * ceiling + .12 * floor
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -292,6 +315,39 @@ def write_script(name, binding, value):
                              encoding="utf-8")
 
 
+def export_latent(bounds, close, train, test, issues, predictions):
+    print("Building the locally smooth, drift-preserving latent space.", flush=True)
+    stocks = close.shape[1]
+    learned_x, drift = state_bank(bounds, np.arange(WINDOW, train))
+    _, project = latent_fit(learned_x, drift, stocks)
+    center = project(learned_x).mean(axis=0)
+    latent_start = max(WINDOW, test - 91)
+    observed_x, observed_drift = state_bank(bounds, np.arange(latent_start, len(close)))
+    observed = project(observed_x) - center
+    # Evaluate the regularizer on 2026 observations, in the same units as the plots.
+    indices = np.arange(max(1, test - latent_start) * stocks, len(observed_x))
+    x = torch.as_tensor(observed_x)
+    z = torch.as_tensor(observed)
+    test_x = observed_x[indices, 1::2]
+    nearest = indices[cKDTree(test_x).query(test_x, k=2)[1][:, 1]]
+    neighborhood = secant_slope(x[indices], x[nearest], z[indices], z[nearest]).numpy()
+    temporal = secant_slope(x[indices], x[indices - stocks], z[indices], z[indices - stocks]).numpy()
+    drift_scale = np.maximum(drift[stocks:].std(axis=0), .05)
+    active = ((np.linalg.norm(observed_drift[indices] / drift_scale, axis=1) > .5) &
+              (np.linalg.norm(observed_x[indices, 1::2] - observed_x[indices - stocks, 1::2], axis=1) > .01))
+    diagnostics = {"localP95":float(np.quantile(neighborhood, .95)),
+                   "temporalP95":float(np.quantile(temporal, .95)),
+                   "activeMedian":float(np.median(temporal[active])),
+                   "activeAboveFloor":float((temporal[active] >= SLOPE_MIN).mean())}
+    latent_result = {
+        "first": latent_start, "leads": LATENT_LEADS.tolist(), "diagnostics":diagnostics,
+        "observed": observed.reshape(-1, stocks, 3).round(5).tolist(),
+        "forecast": {name: (forecast_latent(bounds, issues, rows, project) - center).round(5).tolist()
+                     for name, rows in predictions.items() if name != "Persistence"}
+    }
+    write_script("latent_data.js", "latentData", latent_result)
+
+
 def main():
     torch.set_num_threads(2)
     SITE.mkdir(exist_ok=True)
@@ -301,6 +357,14 @@ def main():
     valid, train, test = (int(np.searchsorted(dates, value)) for value in
                           ("2024-07-01", "2025-01-01", "2026-01-01"))
     bounds = panel_envelopes(close, train)
+    if sys.argv[1:] == ["--latent-only"]:
+        text = (SITE / "cross_market_data.js").read_text(encoding="utf-8").strip()
+        data = json.loads(text.removeprefix("const crossMarketData = ").removesuffix(";"))
+        issues = np.asarray(data["issues"])
+        predictions = {name: close[issues, None, :, None] * (1 + np.asarray(paths) / 100)
+                       for name, paths in data["paths"].items()}
+        export_latent(bounds, close, train, test, issues, predictions)
+        return
     validation_bounds = panel_envelopes(close[:train], valid)
     np.testing.assert_allclose(bounds[:train], panel_envelopes(close[:train], train))
     validation = samples(validation_bounds, valid - 1, train)
@@ -336,22 +400,7 @@ def main():
                   for name, data in predictions.items() if name != "Persistence"},
     }
     write_script("cross_market_data.js", "crossMarketData", project_data)
-    print("Forecast data saved. Building the drift-preserving latent space.", flush=True)
-    learned_x, drift = state_bank(bounds, np.arange(WINDOW, train))
-    _, project = latent_fit(learned_x, drift, close.shape[1])
-    training_z = project(learned_x)
-    center = training_z.mean(axis=0)
-    spread = np.maximum(training_z.std(axis=0), 1e-5)
-    latent_start = max(WINDOW, test - 91)
-    observed_x, _ = state_bank(bounds, np.arange(latent_start, len(close)))
-    observed = (project(observed_x) - center) / spread
-    latent_result = {
-        "first": latent_start, "leads": LATENT_LEADS.tolist(),
-        "observed": observed.reshape(-1, close.shape[1], 3).round(4).tolist(),
-        "forecast": {name: ((forecast_latent(bounds, issues, rows, project) - center) / spread).round(4).tolist()
-                     for name, rows in predictions.items() if name != "Persistence"}
-    }
-    write_script("latent_data.js", "latentData", latent_result)
+    export_latent(bounds, close, train, test, issues, predictions)
     # The rendered values are persisted in the gallery; weights are reproducible
     # from this script and the fixed training snapshot.
     print(f"Complete: {len(issues)} held-out issue dates and {len(STOCKS)} stocks.", flush=True)

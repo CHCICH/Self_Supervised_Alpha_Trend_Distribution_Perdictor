@@ -74,7 +74,7 @@ class ProjectionView {
   draw() {
     if (!this.options || !this.canvas.clientWidth || !this.canvas.clientHeight) return;
     const {ctx, width, height} = canvasFrame(this.canvas);
-    const span = Math.max(1, this.options.span || 1);
+    const span = Math.max(.12, this.options.span || 1);
     const scale = .34 * Math.min(width, height) * this.zoom / span;
     const cx = Math.cos(this.yaw), sx = Math.sin(this.yaw);
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
@@ -129,9 +129,9 @@ class ProjectionView {
           if (item.hover !== false) this.hover.push({point:p,label:item.points[i].label});
         });
         if (points.length > 1 && item.arrow !== false) {
-          const tip = points.at(-1), start = points.at(-2);
+          const tip = points.at(-1), start = item.tangentStart ? proj(item.tangentStart) : points.at(-2);
           const dx = tip[0]-start[0], dy = tip[1]-start[1], length = Math.hypot(dx,dy);
-          if (length > 2.5) {
+          if (length > .25) {
             const d = item.primary ? 11 : 8, u = dx / length, v = dy / length;
             ctx.fillStyle = item.color;
             ctx.beginPath();

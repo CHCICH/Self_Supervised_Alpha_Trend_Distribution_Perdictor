@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EECE 490 · Learning market distributions</title>
+<title>EECE 490 · Market distributions</title>
 <link rel="stylesheet" href="presentation.css">
+<script>window.MathJax = {svg:{fontCache:"local"}, options:{skipHtmlTags:["script","noscript","style","textarea","pre","code"]}};</script>
+<script async src="mathjax-tex-svg.js"></script>
 <script defer src="../market_envelopes/student_mixture.js"></script>
 <script defer src="cross_market_data.js"></script>
 <script defer src="latent_data.js"></script>
@@ -12,68 +14,141 @@
 <script defer src="presentation.js"></script>
 </head>
 <body>
-<header class="top">
-  <a class="wordmark" href="#problem"><span></span> EECE 490 <small>Research presentation</small></a>
-  <nav aria-label="Slides" id="navigation"></nav>
-</header>
 <main>
-<section class="slide hero" id="problem" data-title="Problem">
-  <div class="hero-copy">
-    <p class="kicker">Problem statement</p>
-    <h1>Forecast the range.<br><em>Learn the distribution.</em></h1>
-    <p class="intro">How does the outlook for one stock change when we observe the recent upper and lower envelopes of all 20 technology stocks?</p>
-    <div class="equation">p(Y<sub>i</sub> ∣ H) = p(Y<sub>i</sub>, H) / p(H)</div>
-    <p class="subtle">Y<sub>i</sub> = S<sub>i,t+ΔT</sub> − S<sub>i,t</sub>. H contains the market history observed through t.</p>
-    <a class="button" href="#prior">Start presentation</a>
+<section class="slide math-slide" id="problem" data-title="Problem" aria-labelledby="title-problem">
+  <p class="marker">EECE 490 / Problem</p>
+  <h1 id="title-problem">Market distributions<br>from envelope histories</h1>
+  <p>Given 60 observed sessions across 20 stocks, estimate the distribution of a future price change.</p>
+  <div class="display-math">
+    \[
+    Y_{i,h}=S_{i,t+h}-S_{i,t},\qquad
+    H_t=\{(L_{i,s},U_{i,s}):1\leq i\leq20,\ t-59\leq s\leq t\}.
+    \]
   </div>
-  <aside class="glass cover-card">
-    <h2>Synchronized market panel</h2>
-    <canvas id="cover-chart" aria-label="Actual price and historical bounds for Apple"></canvas>
-    <div class="facts"><div><b>20</b><span>technology stocks</span></div><div><b>60</b><span>history sessions</span></div><div><b>30</b><span>forecast leads</span></div></div>
-  </aside>
-</section>
-<section class="slide" id="prior" data-title="Previous tests" hidden>
-  <div class="heading"><p class="kicker">Previous tests</p><h1>From price to envelopes</h1><p>Univariate price models struggled on the holdout. Envelope forecasts gave us two edges to model and a way to measure interval coverage.</p></div>
-  <div class="tiles">
-    <article class="glass"><h2>Daily distributions</h2><p>Student’s t for close-to-close changes. Gamma for the positive daily high–low range.</p><div class="equation">ΔS<sub>t</sub> = S<sub>t</sub> − S<sub>t−1</sub></div></article>
-    <article class="glass"><h2>Single-stock forecasts</h2><p>Time features, linear regression, RNN, LSTM and a causal Time2Vec Transformer. The Transformer was strongest more often for the daily range than for the price level.</p></article>
-    <article class="glass"><h2>Envelope experiment</h2><p>Adaptive boxes and Bézier edges turned the forecast into a band. Observed coverage exposed how narrow some bands were.</p></article>
+  <div class="display-math">
+    \[
+    p(Y_{i,h}=y \mid H_t)
+    =\frac{p(Y_{i,h}=y,H_t)}{p(H_t)}.
+    \]
   </div>
-  <div class="external"><h2>Previous interactive gallery</h2><a href="../market_envelopes/index.html" target="_blank" rel="noopener">Open the full single-market explorer</a></div>
-  <iframe id="previous-gallery" title="Previous interactive market envelope gallery" loading="lazy"></iframe>
 </section>
-<section class="slide" id="model" data-title="Conditional model" hidden>
-  <div class="heading"><p class="kicker">Current method</p><h1>Learn from all 20 histories</h1><p>The newest model inputs are causal upper and lower envelopes ending at the issue close. Both predictors produce an ordered band for each stock and lead.</p></div>
-  <div class="tiles">
-    <article class="glass"><h2>Cross-market RNN</h2><p>Each recurrent step sees both edges of all 20 stocks in one market snapshot.</p><div class="equation">h<sub>t</sub> = RNN([L<sub>t</sub>, U<sub>t</sub>], h<sub>t−1</sub>)</div></article>
-    <article class="glass"><h2>Cross-market Transformer</h2><p>Temporal attention reads the 60 observed sessions for each market. Cross-stock attention combines all market summaries before predicting either edge.</p><div class="equation">z<sub>i</sub> = Attn<sub>time</sub>(H<sub>i</sub>), &nbsp; z′ = Attn<sub>markets</sub>(z)</div></article>
-    <article class="glass"><h2>Conditional mixture</h2><p>Each lead’s lower and upper edges anchor the 10th and 90th percentiles of a two-component Student’s t mixture. Decaying weights combine leads.</p><div class="equation">f<sub>i</sub>(y ∣ H) = ∑<sub>h=1</sub><sup>ΔT</sup> w<sub>h</sub> f<sub>i,h</sub>(y ∣ H), &nbsp; w<sub>h</sub> ∝ r<sup>h−1</sup></div></article>
+
+<section class="slide" id="prior" data-title="Envelope example" aria-labelledby="title-prior" hidden>
+  <p class="marker">01 / Demonstration</p>
+  <h1 id="title-prior">From prices to envelope edges</h1>
+  <div class="split">
+    <div><h2>Previous experiments</h2>
+    <ul class="findings">
+      <li>Student’s \(t\) for daily price changes. Gamma for daily high–low ranges.</li>
+      <li>Individual price forecasts struggled on the 2026 holdout.</li>
+      <li>Envelope forecasts made the width and realized coverage testable.</li>
+    </ul><a href="../market_envelopes/index.html" target="_blank" rel="noopener">Previous interactive explorer</a></div>
+    <div class="figure"><h2 id="cover-title">Observed price and envelope</h2><canvas id="cover-chart" aria-label="Observed closing price and historical envelope"></canvas></div>
   </div>
-  <div class="section-grid"><article class="glass"><h2>Training correlation matrix</h2><p id="matrix-context" class="subtle"></p><div class="plot-wrap"><canvas id="matrix" aria-label="20-by-20 return correlation matrix"></canvas><div class="tooltip" id="matrix-tip" hidden></div></div></article>
-  <article class="glass"><h2>Held-out interval scores</h2><p id="metrics-caption" class="subtle"></p><div class="table-wrap"><table><thead><tr><th>Method</th><th>Close coverage</th><th>Edge MSE</th><th>Interval score</th></tr></thead><tbody id="metric-rows"></tbody></table></div><p class="subtle">Coverage target: 80%. Edge errors use returns in percentage points.</p><a href="holdout_metrics.csv">Download stock-by-lead scores</a></article></div>
 </section>
-<section class="slide" id="markets" data-title="Markets" hidden>
-  <div class="heading"><p class="kicker">Cross-market forecast</p><h1>Twenty synchronized views</h1><p>Select a stock to inspect its observed close, causal historical envelope and forecast bounds. All cards use the same issue date.</p></div>
-  <div class="section-grid"><article class="glass"><h2 id="price-title">Selected stock</h2><canvas id="detail-price" aria-label="Observed close and forecast bounds"></canvas><div class="legend"><i></i> Observed close <i></i> Forecast upper and lower edges</div></article>
-  <article class="glass"><h2>Conditional change</h2><p id="marginal-summary" class="subtle"></p><canvas id="marginal" aria-label="Conditional mixture of price changes"></canvas></article></div>
+
+<section class="slide math-slide" id="model" data-title="Forecast math" aria-labelledby="title-model" hidden>
+  <p class="marker">02 / Math</p>
+  <h1 id="title-model">Forecast the two edges</h1>
+  <div class="math-block">
+    <h2>Cross-market predictors</h2>
+    <div class="display-math">\[
+      q_t=\operatorname{RNN}([L_t,U_t],q_{t-1}),\qquad
+      z'_i=\operatorname{Attn}_{\mathrm{markets}}
+      \bigl((\operatorname{Attn}_{\mathrm{time}}(H_{j,t}))_{j=1}^{20}\bigr)_i.
+    \]</div>
+    <p>Both models output a lower and an upper edge for every stock and lead.</p>
+  </div>
+  <div class="math-block">
+    <h2>Conditional mixture</h2>
+    <div class="display-math">\[
+      f_i(y\mid H_t)=\sum_{h=1}^{\Delta T}w_h f_{i,h}(y\mid H_t),\qquad
+      w_h=\frac{r^{h-1}}{\sum_{j=1}^{\Delta T}r^{j-1}}.
+    \]</div>
+    <p>Each lead’s two Student’s \(t\) components put the forecast edges at the 10th and 90th percentiles. The mixture summarizes a weighted lead in the window.</p>
+  </div>
+</section>
+
+<section class="slide" id="markets" data-title="Forecast demo" aria-labelledby="title-markets" hidden>
+  <p class="marker">02 / Demonstration</p>
+  <h1 id="title-markets">Cross-market forecasts</h1>
+  <div class="split figure-row">
+    <div class="figure"><h2 id="price-title">Selected stock</h2><canvas id="detail-price" aria-label="Observed close and forecast bounds"></canvas></div>
+    <div class="figure"><h2>Conditional change</h2><canvas id="marginal" aria-label="Conditional mixture of price changes"></canvas><p id="marginal-summary" class="note"></p></div>
+  </div>
   <div id="market-grid" class="market-grid" aria-label="Charts for all twenty stocks"></div>
+  <details class="score-detail"><summary>Held-out scores · <span id="metrics-caption"></span></summary><div class="table-wrap"><table><thead><tr><th>Method</th><th>Close coverage</th><th>Edge MSE</th><th>Interval score</th></tr></thead><tbody id="metric-rows"></tbody></table></div><p class="note">Coverage target: 80%. <a href="holdout_metrics.csv">Download all scores</a>.</p></details>
 </section>
-<section class="slide" id="latent" data-title="Latent drift" hidden>
-  <div class="heading"><p class="kicker">Latent geometry</p><h1>See how the envelopes move</h1><p>Each historical window becomes a vector of bin positions and probabilities. The shared autoencoder learns three coordinates and preserves local differences in upper and lower envelope drift.</p></div>
-  <div class="equation compact">L = L<sub>hist</sub> + λ‖WΔz − Δ(L,U)‖² + λ‖W(Δz<sub>i</sub>−Δz<sub>j</sub>) − (Δe<sub>i</sub>−Δe<sub>j</sub>)‖²</div>
-  <article class="glass plot-panel"><div class="plot-heading"><div><h2>Observed trajectories</h2><p class="subtle">Arrows show recent latent drift. Each color is a stock.</p></div><label><input type="checkbox" id="all-latent"> Show all 20 stocks</label></div><div class="plot-wrap"><canvas id="latent-history" class="three-d" aria-label="Rotatable observed 3D latent trajectories"></canvas><div class="tooltip" id="latent-history-tip" hidden></div></div></article>
-  <article class="glass plot-panel"><div class="plot-heading"><div><h2>Forecast trajectories</h2><p id="latent-forecast-caption" class="subtle"></p></div></div><div class="plot-wrap"><canvas id="latent-forecast" class="three-d" aria-label="Rotatable predicted 3D latent trajectories"></canvas><div class="tooltip" id="latent-forecast-tip" hidden></div></div></article>
+
+<section class="slide math-slide" id="latent-math" data-title="Latent math" aria-labelledby="title-latent-math" hidden>
+  <p class="marker">03 / Math</p>
+  <h1 id="title-latent-math">Bound the local slope.<br>Keep the drift.</h1>
+  <p>Let \(x\) be the square-root bin masses, and \(g(x)\in\mathbb{R}^{3}\) the smooth encoder output. Bin positions are fixed.</p>
+  <div class="display-math">\[
+    d_{\mathrm{rel}}(x,y)=
+    \frac{\lVert x-y\rVert_2}{\max\{\varepsilon,(\lVert x\rVert_2+\lVert y\rVert_2)/2\}},
+    \qquad q(x,y)=\frac{\lVert g(x)-g(y)\rVert_2}{d_{\mathrm{rel}}(x,y)+\varepsilon}.
+  \]</div>
+  <div class="display-math">\[
+    \mathcal{L}=\mathcal{L}_{\mathrm{recon}}+
+    0.025(\mathcal{L}_{\mathrm{drift}}+\mathcal{L}_{\mathrm{local}})
+    +0.035\,\mathcal{L}_{\mathrm{ceiling}}+0.12\,\mathcal{L}_{\mathrm{floor}}.
+  \]</div>
+  <div class="display-math">\[
+    \mathcal{L}_{\mathrm{ceiling}}=
+    \mathbb{E}_{\mathrm{neighbor}}[(q-2.5)_+^2]
+    +\mathbb{E}_{\mathrm{time}}[(q-2.5)_+^2],\quad
+    \mathcal{L}_{\mathrm{floor}}=\mathbb{E}_{\mathrm{time}}
+    [\mathbf{1}_{\mathrm{active}}(0.25-q)_+^2].
+  \]</div>
+  <p class="note">The ceiling penalizes steep secants. The floor applies only to active temporal pairs. The drift readout \(W\Delta z\) matches the changes in both envelope edges and their differences across neighbors.</p>
 </section>
-<section class="slide" id="joint" data-title="Joint density" hidden>
-  <div class="heading"><p class="kicker">Pairwise view of the joint forecast</p><h1>Two markets, one surface</h1><p>The second stock defaults to the strongest training correlation with the selected anchor. Scrub or play to see the joint density evolve.</p></div>
-  <article class="glass plot-panel"><div class="plot-heading"><div><h2 id="pair-title"></h2><p id="pair-summary" class="subtle"></p></div><label>Second stock <select id="pair"></select></label></div>
-  <div class="plot-wrap"><canvas id="joint-surface" class="three-d surface" aria-label="Rotatable joint density of two stock changes"></canvas><div class="tooltip" id="joint-surface-tip" hidden></div></div>
-  <p class="subtle">Axes show percentage change in each stock and joint probability density. The Gaussian copula uses historical dependence at each shared lead.</p></article>
+
+<section class="slide" id="latent" data-title="Latent demo" aria-labelledby="title-latent" hidden>
+  <p class="marker">03 / Demonstration</p>
+  <h1 id="title-latent">Envelope drift in motion</h1>
+  <div class="slide-controls-inline">
+    <label>Path <select id="latent-view"><option value="observed">Observed</option><option value="forecast">Forecast</option></select></label>
+    <label>2D plane <select id="projection"><option value="0,1">Dimensions 1 and 2</option><option value="0,2">Dimensions 1 and 3</option><option value="1,2">Dimensions 2 and 3</option></select></label>
+    <label><input type="checkbox" id="all-latent"> All 20 stocks</label>
+  </div>
+  <div class="split latent-pair">
+    <div class="figure"><h2>3D latent path</h2><div class="plot-wrap" id="history-frame"><canvas id="latent-history" class="three-d" aria-label="Rotatable observed 3D trajectories"></canvas><div class="tooltip" id="latent-history-tip" hidden></div></div><div class="plot-wrap" id="forecast-frame" hidden><canvas id="latent-forecast" class="three-d" aria-label="Rotatable forecast 3D trajectories"></canvas><div class="tooltip" id="latent-forecast-tip" hidden></div></div></div>
+    <div class="figure"><h2>2D projection</h2><div class="plot-wrap"><canvas id="latent-projection" class="projection" aria-label="Synchronized 2D projection of latent trajectories"></canvas><div class="tooltip" id="latent-projection-tip" hidden></div></div></div>
+  </div>
+  <p id="latent-forecast-caption" class="note"></p>
+  <p id="latent-diagnostics" class="note"></p>
+</section>
+
+<section class="slide math-slide" id="joint-math" data-title="Joint math" aria-labelledby="title-joint-math" hidden>
+  <p class="marker">04 / Math</p>
+  <h1 id="title-joint-math">Connect two markets</h1>
+  <div class="display-math">\[
+    f_{ij}(x,y\mid H_t)=\sum_{h=1}^{\Delta T}w_h\,
+    c_{\rho_{ij,h}}\!\left(F_{i,h}(x),F_{j,h}(y)\right)
+    f_{i,h}(x)f_{j,h}(y).
+  \]</div>
+  <div class="display-math">\[
+    c_{\rho}(u,v)=\frac{1}{\sqrt{1-\rho^2}}
+    \exp\!\left(\frac{2\rho ab-\rho^2(a^2+b^2)}{2(1-\rho^2)}\right),
+    \qquad a=\Phi^{-1}(u),\quad b=\Phi^{-1}(v).
+  \]</div>
+  <p>The Gaussian copula links the two conditional marginals at a shared lead. Dependence is fitted on data through 2024.</p>
+</section>
+
+<section class="slide" id="joint" data-title="Joint demo" aria-labelledby="title-joint" hidden>
+  <p class="marker">04 / Demonstration</p>
+  <h1 id="title-joint">Joint density over time</h1>
+  <div class="split joint-demo">
+    <div class="figure"><div class="figure-heading"><div><h2 id="pair-title">Joint distribution</h2><p id="pair-summary" class="note"></p></div><label>Second stock <select id="pair"></select></label></div>
+    <div class="plot-wrap"><canvas id="joint-surface" class="three-d" aria-label="Rotatable joint density of price changes"></canvas><div class="tooltip" id="joint-surface-tip" hidden></div></div></div>
+    <div class="figure"><h2>Training correlation matrix</h2><p id="matrix-context" class="note"></p><div class="plot-wrap"><canvas id="matrix" aria-label="20 by 20 return correlation matrix"></canvas><div class="tooltip" id="matrix-tip" hidden></div></div></div>
+  </div>
 </section>
 </main>
 <footer class="dock">
   <div class="slide-controls"><button id="prev" type="button" aria-label="Previous slide">‹</button><span id="slide-number"></span><button id="next" type="button" aria-label="Next slide">›</button></div>
-  <div class="forecast-controls">
+  <div id="forecast-controls" class="forecast-controls">
     <label>Stock <select id="ticker"></select></label>
     <label>Predictor <select id="predictor"><option>Transformer</option><option>RNN</option></select></label>
     <label>Horizon <input id="horizon" type="number" min="1" max="30" value="15"></label>

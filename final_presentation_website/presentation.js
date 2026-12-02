@@ -9,8 +9,7 @@ const formatter = new Intl.NumberFormat("en-US",{maximumFractionDigits:2});
 const usd = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2});
 const percent = new Intl.NumberFormat("en-US",{style:"percent",maximumFractionDigits:1});
 const prices = [];
-const navLinks = [];
-let slide = 0, timer = null, pending = false, pairAnchor = -1, heatRegions = [];
+let slide = 0, playback = null, phase = 0, pending = false, pairAnchor = -1, heatRegions = [];
 const rangeCache = new Map();
 const scoreIndex = new Map(D.scores.map(row => [row.slice(0,3).join(":"),row]));
 const palette = (rank) => colors[rank % colors.length];
@@ -34,28 +33,18 @@ D.tickers.forEach((symbol, i) => {
 });
 issue.max = D.issues.length - 1;
 issue.value = Math.max(0, Number(issue.max) - 45);
-slides.forEach((page, i) => {
-  const anchor = document.createElement("a");
-  anchor.href = "#" + page.id;
-  anchor.textContent = page.dataset.title;
-  $("navigation").append(anchor);
-  navLinks[i] = anchor;
-});
 
 function route() {
   const index = slides.findIndex(page => "#" + page.id === location.hash);
   slide = Math.max(0,index);
-  slides.forEach((page,i) => {
-    page.hidden = i !== slide;
-    if (i === slide) navLinks[i].setAttribute("aria-current","page");
-    else navLinks[i].removeAttribute("aria-current");
-  });
+  slides.forEach((page,i) => { page.hidden = i !== slide; });
+  const current = slides[slide];
+  $("forecast-controls").hidden = current.classList.contains("math-slide");
+  if ($("forecast-controls").hidden && playback !== null) stop();
+  document.title = current.dataset.title + " · EECE 490";
   $("slide-number").textContent = (slide + 1) + " / " + slides.length;
   $("prev").disabled = slide === 0;
   $("next").disabled = slide === slides.length - 1;
-  if (slides[slide].id === "prior" && !$("previous-gallery").hasAttribute("src")) {
-    $("previous-gallery").src = "../market_envelopes/index.html";
-  }
   window.scrollTo(0,0);
   requestRender();
 }
@@ -72,28 +61,41 @@ document.addEventListener("keydown", event => {
   if (event.key === "ArrowLeft") navigate(-1);
   if (event.key === "ArrowRight") navigate(1);
 });
-for (const id of ["ticker","predictor","horizon","retention","pair","all-latent"]) {
+for (const id of ["ticker","predictor","horizon","retention","pair","all-latent","latent-view","projection"]) {
   $(id).addEventListener("input", requestRender);
 }
 issue.addEventListener("input", () => { stop(); requestRender(); });
 window.addEventListener("resize", requestRender);
 
 function stop() {
-  clearInterval(timer);
-  timer = null;
+  if (playback !== null) cancelAnimationFrame(playback.frame);
+  playback = null;
+  phase = 0;
   $("play").textContent = "Play";
   $("play").setAttribute("aria-pressed","false");
 }
+function advance(now) {
+  if (!playback) return;
+  const elapsed = (now - playback.start) / 650;
+  const position = Math.min(Number(issue.max), playback.index + Math.max(0,elapsed));
+  const index = Math.floor(position), changed = index !== Number(issue.value);
+  phase = position - index;
+  issue.value = index;
+  const smooth = slides[slide].id === "latent" && now - playback.lastDraw >= 28;
+  if (changed || smooth) {
+    playback.lastDraw = now;
+    requestRender();
+  }
+  if (position >= Number(issue.max)) { stop(); requestRender(); }
+  else playback.frame = requestAnimationFrame(advance);
+}
 $("play").addEventListener("click", () => {
-  if (timer !== null) { stop(); return; }
+  if (playback !== null) { stop(); requestRender(); return; }
   if (issue.value === issue.max) issue.value = Math.max(0, Number(issue.max) - 49);
   $("play").textContent = "Pause";
   $("play").setAttribute("aria-pressed","true");
-  timer = setInterval(() => {
-    issue.value = Number(issue.value) + 1;
-    requestRender();
-    if (issue.value === issue.max) stop();
-  }, 650);
+  playback = {index:Number(issue.value),start:performance.now(),lastDraw:0};
+  playback.frame = requestAnimationFrame(advance);
   requestRender();
 });
 
@@ -113,18 +115,19 @@ function state() {
   const ranks = D.tickers.map((_, i) => i).filter(i => i !== market);
   ranks.sort((a,b) => Math.abs(dependence.pearson[market][b]) - Math.abs(dependence.pearson[market][a]));
   return {index,market,session,horizon,dependence,order:[market,...ranks],
-    model:predictor.value,retention:number("retention",.9)};
+    model:predictor.value,retention:number("retention",.9),phase};
 }
 function render() {
   const s = state();
   $("issue-label").value = D.dates[s.session];
   issue.setAttribute("aria-valuetext", D.dates[s.session]);
   switch (slides[slide].id) {
-    case "problem": drawPrices($("cover-chart"),s,s.market,false,true); break;
-    case "model": drawMatrix(s); drawMetrics(s); break;
-    case "markets": drawMarkets(s); break;
+    case "prior":
+      $("cover-title").textContent = D.tickers[s.market] + " · Observed price and envelope";
+      drawPrices($("cover-chart"),s,s.market,false,true); break;
+    case "markets": drawMarkets(s); drawMetrics(s); break;
     case "latent": drawLatent(s); break;
-    case "joint": drawJoint(s); break;
+    case "joint": drawJoint(s); drawMatrix(s); break;
   }
 }
 
@@ -326,35 +329,140 @@ function drawMarkets(s) {
     " · Mean "+tickValue(mean)+"% · Fixed horizontal scale for this stock and horizon";
 }
 
-function pathItem(s, stock, rank, from, to) {
-  const points = [];
-  for (let day=from;day<=to;day++) {
-    const xyz = L.observed[day-L.first]?.[stock];
-    if (xyz) points.push({xyz,label:D.tickers[stock]+" · "+D.dates[day]});
-  }
-  return {points,color:palette(rank),primary:stock===s.market,name:D.tickers[stock]};
+function blendSegment(points, times, fraction) {
+  const gap = times[2] - times[1], f2 = fraction * fraction, f3 = f2 * fraction;
+  function tangent(a,b) { return a*b > 0 ? 2*a*b/(a+b) : 0; }
+  return points[1].map((a,i) => {
+    const b = points[2][i], d = (b-a)/gap;
+    const left = tangent((a-points[0][i])/Math.max(.01,times[1]-times[0]),d);
+    const right = tangent(d,(points[3][i]-b)/Math.max(.01,times[3]-times[2]));
+    return (2*f3-3*f2+1)*a+(f3-2*f2+fraction)*gap*left+(-2*f3+3*f2)*b+(f3-f2)*gap*right;
+  });
 }
+
+function sampleTrack(get, index, fraction) {
+  if (!fraction) return get(index);
+  return blendSegment([get(index-1),get(index),get(index+1),get(index+2)],[-1,0,1,2],fraction);
+}
+
+function detailPath(xyz, label) { return {xyz,label}; }
+
+function observedTrack(s, stock, rank) {
+  const get = day => L.observed[Math.min(L.observed.length-1,Math.max(0,day-L.first))][stock];
+  const name = D.tickers[stock], points = [];
+  for (let day=Math.max(L.first,s.session-37);day<s.session;day++) {
+    points.push(detailPath(get(day),name+" · "+D.dates[day]));
+    points.push(detailPath(sampleTrack(get,day,.5),name+" · between trading sessions"));
+  }
+  points.push(detailPath(get(s.session),name+" · "+D.dates[s.session]));
+  if (s.phase) points.push(detailPath(sampleTrack(get,s.session,s.phase),name+" · between trading sessions"));
+  const sample = s.phase > .035 ? [s.session,s.phase-.035] : [s.session-1,Math.min(.999,.965+s.phase)];
+  return {points,tangentStart:sampleTrack(get,...sample),color:palette(rank),primary:stock===s.market,name};
+}
+
+function futureTrack(s, stock, rank, observed) {
+  const name = D.tickers[stock], knots = [observed.points.at(-1).xyz], leads = [0];
+  L.leads.forEach((lead,i) => {
+    if (lead > s.horizon) return;
+    const data = L.forecast[s.model];
+    const get = issue => data[Math.max(0,Math.min(data.length-1,issue))][i][stock];
+    knots.push(sampleTrack(get,s.index,s.phase));
+    leads.push(lead);
+  });
+  const points = [detailPath(knots[0],name+" · issue")];
+  for (let i=0;i<knots.length-1;i++) {
+    const a = Math.max(0,i-1), d = Math.min(knots.length-1,i+2);
+    const segment = [knots[a],knots[i],knots[i+1],knots[d]];
+    const times = [leads[a],leads[i],leads[i+1],leads[d]];
+    for (const fraction of [.25,.5,.75]) {
+      const lead = leads[i]+fraction*(leads[i+1]-leads[i]);
+      points.push(detailPath(blendSegment(segment,times,fraction),name+" · interpolated lead "+tickValue(lead)));
+    }
+    points.push(detailPath(knots[i+1],name+" · lead "+leads[i+1]+" · "+s.model));
+  }
+  return {points,color:palette(rank),primary:stock===s.market,name};
+}
+
+const projectionHits = [];
+const latentSpan = (() => {
+  let maximum = .12;
+  const sets = [L.observed,...Object.values(L.forecast).flat()];
+  for (const rows of sets) for (const row of rows) for (const point of row) {
+    maximum = Math.max(maximum, Math.abs(point[0]), Math.abs(point[1]), Math.abs(point[2]));
+  }
+  return maximum*1.05;
+})();
+
+function drawProjection(items, dimensions, span) {
+  const canvas = $("latent-projection"), {ctx,width,height} = canvasFrame(canvas);
+  if (!width || !height) return;
+  projectionHits.length = 0;
+  const scale = .4*Math.min(width,height)/span;
+  const [a,b] = dimensions;
+  const project = xyz => [width/2+xyz[a]*scale,height/2-xyz[b]*scale];
+  ctx.fillStyle = "#53627a";
+  ctx.textAlign = "left";
+  stroke(ctx,[[25,height/2],[width-22,height/2]],"#a6b7d4",1);
+  stroke(ctx,[[width/2,21],[width/2,height-24]],"#a6b7d4",1);
+  ctx.fillText("Latent "+(a+1),width-60,height/2-11);
+  ctx.fillText("Latent "+(b+1),width/2+9,20);
+  const ordered = items.slice().sort((a,b)=>Number(a.primary)-Number(b.primary));
+  for (const item of ordered) {
+    const points = item.points.map(p=>project(p.xyz));
+    stroke(ctx,points,item.color,item.primary ? 2.25 : 1.25,item.dashed ? [4,4] : []);
+    if (item.hover !== false) points.forEach((p,i)=>projectionHits.push({p,label:item.points[i].label}));
+    if (points.length > 1 && item.arrow !== false) {
+      const [x,y]=points.at(-1), [a,b]=item.tangentStart ? project(item.tangentStart) : points.at(-2);
+      const length=Math.hypot(x-a,y-b);
+      if (length>.25) {
+        const u=(x-a)/length,v=(y-b)/length,d=item.primary ? 9 : 6;
+        ctx.fillStyle=item.color;
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-d*u+d*.45*v,y-d*v-d*.45*u);
+        ctx.lineTo(x-d*u-d*.45*v,y-d*v+d*.45*u);ctx.closePath();ctx.fill();
+      }
+    }
+    if (points.length && item.primary) {
+      const [x,y]=points.at(-1);
+      ctx.fillStyle=item.color;ctx.beginPath();ctx.arc(x,y,3.6,0,2*Math.PI);ctx.fill();
+      ctx.fillText(item.name,x+7,y-8);
+    }
+  }
+}
+
+$("latent-projection").addEventListener("pointermove",event=>{
+  const rect=event.target.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
+  let point=null, distance=13;
+  for (const hit of projectionHits) {
+    const d=Math.hypot(hit.p[0]-x,hit.p[1]-y);
+    if (d<distance) { distance=d;point=hit; }
+  }
+  const tip=$("latent-projection-tip");
+  tip.hidden=!point;
+  if (point) tip.textContent=point.label;
+});
+$("latent-projection").addEventListener("pointerleave",()=> { $("latent-projection-tip").hidden=true; });
 
 function drawLatent(s) {
   const picks = $("all-latent").checked ? s.order : s.order.slice(0,4);
-  const actual = picks.map((stock,rank) => pathItem(s,stock,rank,Math.max(L.first,s.session-37),s.session));
-  const forecasts = picks.map((stock,rank) => {
-    const origin = L.observed[s.session-L.first][stock];
-    const points = [{xyz:origin,label:D.tickers[stock]+" · issue"}];
-    L.leads.forEach((lead,i) => {
-      if (lead <= s.horizon) points.push({xyz:L.forecast[s.model][s.index][i][stock],
-        label:D.tickers[stock]+" · lead "+lead+" · "+s.model});
-    });
-    return {points,color:palette(rank),primary:stock===s.market,name:D.tickers[stock]};
-  });
-  const xyz = actual.concat(forecasts).flatMap(item=>item.points.map(p=>p.xyz));
-  const span = Math.max(1.7,...xyz.flatMap(p=>p.map(Math.abs))) * 1.08;
-  historyPlot.frame(actual,["Latent 1","Latent 2","Latent 3"],{span});
-  const context = actual.map(item=>({...item,color:"#a9b8cc",primary:false,dashed:true,arrow:false,hover:false}));
-  forecastPlot.frame(context.concat(forecasts),["Latent 1","Latent 2","Latent 3"],{span});
-  $("latent-forecast-caption").textContent = s.model+" · "+D.dates[s.session]+
-    " · Colored paths encode the forecast edges. Gray traces show the observed context.";
+  const actual = picks.map((stock,rank) => observedTrack(s,stock,rank));
+  const showForecast = $("latent-view").value === "forecast";
+  $("history-frame").hidden = showForecast;
+  $("forecast-frame").hidden = !showForecast;
+  let items = actual;
+  if (showForecast) {
+    const context = actual.map(item=>({...item,color:"#a9b8cc",primary:false,dashed:true,arrow:false,hover:false}));
+    items = context.concat(picks.map((stock,rank)=>futureTrack(s,stock,rank,actual[rank])));
+  }
+  (showForecast ? forecastPlot : historyPlot).frame(items,["Latent 1","Latent 2","Latent 3"],{span:latentSpan});
+  drawProjection(items,$("projection").value.split(",").map(Number),latentSpan);
+  $("latent-forecast-caption").textContent = (showForecast ? s.model+" forecasts" : "Observed envelopes")+" · "+D.dates[s.session]+
+    " · Playback interpolates between saved states. Hover for the source date or lead.";
+  const diagnostic = L.diagnostics;
+  $("latent-diagnostics").textContent = "2026 checks · Neighbor slope p95 "+tickValue(diagnostic.localP95)+
+    " · Temporal slope p95 "+tickValue(diagnostic.temporalP95)+
+    " · Active temporal median "+tickValue(diagnostic.activeMedian);
 }
+
 
 function normalQuantile(p) {
   const limited = Math.max(1e-8,Math.min(1-1e-8,p));
