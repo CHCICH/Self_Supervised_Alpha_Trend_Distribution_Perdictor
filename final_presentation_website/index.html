@@ -43,7 +43,10 @@
       <li>Individual price forecasts struggled on the 2026 holdout.</li>
       <li>Envelope forecasts made the width and realized coverage testable.</li>
     </ul><a href="../market_envelopes/index.html" target="_blank" rel="noopener">Previous interactive explorer</a></div>
-    <div class="figure"><h2 id="cover-title">Observed price and envelope</h2><canvas id="cover-chart" aria-label="Observed closing price and historical envelope"></canvas></div>
+    <div class="figure"><h2 id="cover-title">Observed price and forecast bounds</h2>
+      <canvas id="cover-chart" aria-label="Observed close, historical envelope, and selected model's forecast bounds"></canvas>
+      <p id="cover-forecast-summary" class="note"></p>
+    </div>
   </div>
 </section>
 
@@ -154,6 +157,7 @@
     <label>Horizon <input id="horizon" type="number" min="1" max="30" value="15"></label>
     <label>Retention <input id="retention" type="number" min="0" max=".99" step=".01" value=".90"></label>
     <button id="play" type="button" aria-pressed="false">Play</button>
+    <label>Speed <select id="playback-speed"><option value="1">1 session/sec</option><option value="2">2 sessions/sec</option><option value="4" selected>4 sessions/sec</option><option value="8">8 sessions/sec</option><option value="16">16 sessions/sec</option></select></label>
     <label class="timeline">Issue date <input type="range" id="issue" min="0" value="0"><output id="issue-label"></output></label>
   </div>
 </footer>

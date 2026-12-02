@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const D = crossMarketData, L = latentData;
 const slides = Array.from(document.querySelectorAll(".slide"));
 const ticker = $("ticker"), issue = $("issue"), predictor = $("predictor"), pair = $("pair");
+const playbackSpeed = $("playback-speed");
 const colors = ["#225ec7","#a34889","#067a71","#b95729","#6b4db3","#157baf","#987018","#7a4e35","#474ec6","#257e32"];
 const formatter = new Intl.NumberFormat("en-US",{maximumFractionDigits:2});
 const usd = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2});
@@ -76,8 +77,10 @@ function stop() {
 }
 function advance(now) {
   if (!playback) return;
-  const elapsed = (now - playback.start) / 650;
-  const position = Math.min(Number(issue.max), playback.index + Math.max(0,elapsed));
+  const elapsed = Math.max(0, now - playback.lastTime) / 1000;
+  playback.lastTime = now;
+  const position = Math.min(Number(issue.max), playback.position + elapsed * Number(playbackSpeed.value));
+  playback.position = position;
   const index = Math.floor(position), changed = index !== Number(issue.value);
   phase = position - index;
   issue.value = index;
@@ -94,7 +97,7 @@ $("play").addEventListener("click", () => {
   if (issue.value === issue.max) issue.value = Math.max(0, Number(issue.max) - 49);
   $("play").textContent = "Pause";
   $("play").setAttribute("aria-pressed","true");
-  playback = {index:Number(issue.value),start:performance.now(),lastDraw:0};
+  playback = {position:Number(issue.value),lastTime:performance.now(),lastDraw:0};
   playback.frame = requestAnimationFrame(advance);
   requestRender();
 });
@@ -122,9 +125,15 @@ function render() {
   $("issue-label").value = D.dates[s.session];
   issue.setAttribute("aria-valuetext", D.dates[s.session]);
   switch (slides[slide].id) {
-    case "prior":
-      $("cover-title").textContent = D.tickers[s.market] + " · Observed price and envelope";
-      drawPrices($("cover-chart"),s,s.market,false,true); break;
+    case "prior": {
+      const close = D.close[s.session][s.market];
+      const [lower,upper] = D.paths[s.model][s.index][s.horizon-1][s.market];
+      $("cover-title").textContent = D.tickers[s.market] + " · " + s.model + " forecast";
+      $("cover-forecast-summary").textContent = "Dashed edges · Lead " + s.horizon +
+        " band " + usd.format(close * (1 + lower/100)) + " to " + usd.format(close * (1 + upper/100));
+      drawPrices($("cover-chart"),s,s.market,true,true);
+      break;
+    }
     case "markets": drawMarkets(s); drawMetrics(s); break;
     case "latent": drawLatent(s); break;
     case "joint": drawJoint(s); drawMatrix(s); break;
