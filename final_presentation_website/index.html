@@ -15,77 +15,46 @@
 </head>
 <body>
 <main>
-<section class="slide math-slide" id="problem" data-title="Problem" aria-labelledby="title-problem">
-  <p class="marker">EECE 490 / Problem</p>
-  <h1 id="title-problem">Market distributions<br>from envelope histories</h1>
-  <p>Given 60 observed sessions across 20 stocks, estimate the distribution of a future price change.</p>
-  <div class="display-math">
-    \[
-    Y_{i,h}=S_{i,t+h}-S_{i,t},\qquad
-    H_t=\{(L_{i,s},U_{i,s}):1\leq i\leq20,\ t-59\leq s\leq t\}.
-    \]
-  </div>
-  <div class="display-math">
-    \[
-    p(Y_{i,h}=y \mid H_t)
-    =\frac{p(Y_{i,h}=y,H_t)}{p(H_t)}.
-    \]
-  </div>
-</section>
-
-<section class="slide" id="prior" data-title="Envelope example" aria-labelledby="title-prior" hidden>
-  <p class="marker">01 / Demonstration</p>
-  <h1 id="title-prior">From prices to envelope edges</h1>
+<section class="slide" id="prior" data-title="Envelope example" aria-labelledby="title-prior">
+  <p class="marker">01 / Adaptive tanh</p>
+  <h1 id="title-prior">Adaptive tanh envelopes</h1>
   <div class="split">
-    <div><h2>Previous experiments</h2>
+    <div><h2>Problem</h2><p>Use the recent envelopes of 20 stocks to forecast each stock’s future range.</p>
     <ul class="findings">
-      <li>Student’s \(t\) for daily price changes. Gamma for daily high–low ranges.</li>
-      <li>Individual price forecasts struggled on the 2026 holdout.</li>
-      <li>Envelope forecasts made the width and realized coverage testable.</li>
-    </ul><a href="../market_envelopes/index.html" target="_blank" rel="noopener">Previous interactive explorer</a></div>
-    <div class="figure"><h2 id="cover-title">Observed price and forecast bounds</h2>
-      <canvas id="cover-chart" aria-label="Observed close, historical envelope, and selected model's forecast bounds"></canvas>
+      <li>Previous work fit Student’s \(t\) to daily changes and tested single-stock forecasts.</li>
+      <li id="box-parameters"></li>
+    </ul></div>
+    <div class="figure"><h2 id="cover-title">Observed price and envelope</h2>
+      <canvas id="cover-chart" aria-label="Observed close and adaptive tanh envelope"></canvas>
       <p id="cover-forecast-summary" class="note"></p>
     </div>
   </div>
 </section>
 
-<section class="slide math-slide" id="model" data-title="Forecast math" aria-labelledby="title-model" hidden>
-  <p class="marker">02 / Math</p>
-  <h1 id="title-model">Forecast the two edges</h1>
-  <div class="math-block">
-    <h2>Cross-market predictors</h2>
-    <div class="display-math">\[
-      q_t=\operatorname{RNN}([L_t,U_t],q_{t-1}),\qquad
-      z'_i=\operatorname{Attn}_{\mathrm{markets}}
-      \bigl((\operatorname{Attn}_{\mathrm{time}}(H_{j,t}))_{j=1}^{20}\bigr)_i.
-    \]</div>
-    <p>Both models output a lower and an upper edge for every stock and lead.</p>
-  </div>
-  <div class="math-block">
-    <h2>Conditional mixture</h2>
-    <div class="display-math">\[
-      f_i(y\mid H_t)=\sum_{h=1}^{\Delta T}w_h f_{i,h}(y\mid H_t),\qquad
-      w_h=\frac{r^{h-1}}{\sum_{j=1}^{\Delta T}r^{j-1}}.
-    \]</div>
-    <p>Each lead’s two Student’s \(t\) components put the forecast edges at the 10th and 90th percentiles. The mixture summarizes a weighted lead in the window.</p>
-  </div>
-</section>
-
 <section class="slide" id="markets" data-title="Forecast demo" aria-labelledby="title-markets" hidden>
-  <p class="marker">02 / Demonstration</p>
-  <h1 id="title-markets">Cross-market forecasts</h1>
+  <p class="marker">02 / Forecasts</p>
+  <h1 id="title-markets">Transformer forecasts</h1>
   <div class="split figure-row">
-    <div class="figure"><h2 id="price-title">Selected stock</h2><canvas id="detail-price" aria-label="Observed close and forecast bounds"></canvas></div>
+    <div class="figure"><h2 id="price-title">Selected stock</h2><canvas id="detail-price" aria-label="Observed price, forecast edges, and mean direction"></canvas><p class="note" id="mean-direction"></p></div>
     <div class="figure"><h2>Conditional change</h2><canvas id="marginal" aria-label="Conditional mixture of price changes"></canvas><p id="marginal-summary" class="note"></p></div>
   </div>
   <div id="market-grid" class="market-grid" aria-label="Charts for all twenty stocks"></div>
   <details class="score-detail"><summary>Held-out scores · <span id="metrics-caption"></span></summary><div class="table-wrap"><table><thead><tr><th>Method</th><th>Close coverage</th><th>Edge MSE</th><th>Interval score</th></tr></thead><tbody id="metric-rows"></tbody></table></div><p class="note">Coverage target: 80%. <a href="holdout_metrics.csv">Download all scores</a>.</p></details>
 </section>
 
+<section class="slide" id="joint" data-title="Joint demo" aria-labelledby="title-joint" hidden>
+  <p class="marker">03 / Joint forecast</p>
+  <h1 id="title-joint">Joint density over time</h1>
+  <div class="split joint-demo">
+    <div class="figure"><div class="figure-heading"><div><h2 id="pair-title">Joint distribution</h2><p id="pair-summary" class="note"></p></div><label>Second stock <select id="pair"></select></label></div>
+    <div class="plot-wrap"><canvas id="joint-surface" class="three-d" aria-label="Rotatable joint density of price changes"></canvas><div class="tooltip" id="joint-surface-tip" hidden></div></div></div>
+    <div class="figure"><h2>Training correlation matrix</h2><p id="matrix-context" class="note"></p><div class="plot-wrap"><canvas id="matrix" aria-label="20 by 20 return correlation matrix"></canvas><div class="tooltip" id="matrix-tip" hidden></div></div></div>
+  </div>
+</section>
+
 <section class="slide math-slide" id="latent-math" data-title="Latent math" aria-labelledby="title-latent-math" hidden>
-  <p class="marker">03 / Math</p>
-  <h1 id="title-latent-math">Bound the local slope.<br>Keep the drift.</h1>
+  <p class="marker">04 / Latent loss</p>
+  <h1 id="title-latent-math">Latent loss</h1>
   <p>Let \(x\) be the square-root bin masses, and \(g(x)\in\mathbb{R}^{3}\) the smooth encoder output. Bin positions are fixed.</p>
   <div class="display-math">\[
     d_{\mathrm{rel}}(x,y)=
@@ -93,22 +62,17 @@
     \qquad q(x,y)=\frac{\lVert g(x)-g(y)\rVert_2}{d_{\mathrm{rel}}(x,y)+\varepsilon}.
   \]</div>
   <div class="display-math">\[
-    \mathcal{L}=\mathcal{L}_{\mathrm{recon}}+
-    0.025(\mathcal{L}_{\mathrm{drift}}+\mathcal{L}_{\mathrm{local}})
-    +0.035\,\mathcal{L}_{\mathrm{ceiling}}+0.12\,\mathcal{L}_{\mathrm{floor}}.
+    \mathcal{L}=\mathcal{L}_{\mathrm{recon}}+\alpha\mathcal{L}_{\mathrm{up}}+\beta\mathcal{L}_{\mathrm{low}}+\gamma\mathcal{L}_{\mathrm{smooth}}.
   \]</div>
   <div class="display-math">\[
-    \mathcal{L}_{\mathrm{ceiling}}=
-    \mathbb{E}_{\mathrm{neighbor}}[(q-2.5)_+^2]
-    +\mathbb{E}_{\mathrm{time}}[(q-2.5)_+^2],\quad
-    \mathcal{L}_{\mathrm{floor}}=\mathbb{E}_{\mathrm{time}}
-    [\mathbf{1}_{\mathrm{active}}(0.25-q)_+^2].
+    \mathcal{L}_{\mathrm{smooth}}=\mathbb{E}[(q-q_{\max})_+^2]
+    +\eta\,\mathbb{E}_{\mathrm{time}}[\mathbf{1}_{\mathrm{active}}(q_{\min}-q)_+^2].
   \]</div>
   <p class="note">The ceiling penalizes steep secants. The floor applies only to active temporal pairs. The drift readout \(W\Delta z\) matches the changes in both envelope edges and their differences across neighbors.</p>
 </section>
 
 <section class="slide" id="latent" data-title="Latent demo" aria-labelledby="title-latent" hidden>
-  <p class="marker">03 / Demonstration</p>
+  <p class="marker">05 / Latent demonstration</p>
   <h1 id="title-latent">Envelope drift in motion</h1>
   <div class="slide-controls-inline">
     <label>Path <select id="latent-view"><option value="observed">Observed</option><option value="forecast">Forecast</option></select></label>
@@ -122,42 +86,15 @@
   <p id="latent-forecast-caption" class="note"></p>
   <p id="latent-diagnostics" class="note"></p>
 </section>
-
-<section class="slide math-slide" id="joint-math" data-title="Joint math" aria-labelledby="title-joint-math" hidden>
-  <p class="marker">04 / Math</p>
-  <h1 id="title-joint-math">Connect two markets</h1>
-  <div class="display-math">\[
-    f_{ij}(x,y\mid H_t)=\sum_{h=1}^{\Delta T}w_h\,
-    c_{\rho_{ij,h}}\!\left(F_{i,h}(x),F_{j,h}(y)\right)
-    f_{i,h}(x)f_{j,h}(y).
-  \]</div>
-  <div class="display-math">\[
-    c_{\rho}(u,v)=\frac{1}{\sqrt{1-\rho^2}}
-    \exp\!\left(\frac{2\rho ab-\rho^2(a^2+b^2)}{2(1-\rho^2)}\right),
-    \qquad a=\Phi^{-1}(u),\quad b=\Phi^{-1}(v).
-  \]</div>
-  <p>The Gaussian copula links the two conditional marginals at a shared lead. Dependence is fitted on data through 2024.</p>
-</section>
-
-<section class="slide" id="joint" data-title="Joint demo" aria-labelledby="title-joint" hidden>
-  <p class="marker">04 / Demonstration</p>
-  <h1 id="title-joint">Joint density over time</h1>
-  <div class="split joint-demo">
-    <div class="figure"><div class="figure-heading"><div><h2 id="pair-title">Joint distribution</h2><p id="pair-summary" class="note"></p></div><label>Second stock <select id="pair"></select></label></div>
-    <div class="plot-wrap"><canvas id="joint-surface" class="three-d" aria-label="Rotatable joint density of price changes"></canvas><div class="tooltip" id="joint-surface-tip" hidden></div></div></div>
-    <div class="figure"><h2>Training correlation matrix</h2><p id="matrix-context" class="note"></p><div class="plot-wrap"><canvas id="matrix" aria-label="20 by 20 return correlation matrix"></canvas><div class="tooltip" id="matrix-tip" hidden></div></div></div>
-  </div>
-</section>
 </main>
 <footer class="dock">
   <div class="slide-controls"><button id="prev" type="button" aria-label="Previous slide">‹</button><span id="slide-number"></span><button id="next" type="button" aria-label="Next slide">›</button></div>
   <div id="forecast-controls" class="forecast-controls">
     <label>Stock <select id="ticker"></select></label>
-    <label>Predictor <select id="predictor"><option>Transformer</option><option>RNN</option></select></label>
     <label>Horizon <input id="horizon" type="number" min="1" max="30" value="15"></label>
     <label>Retention <input id="retention" type="number" min="0" max=".99" step=".01" value=".90"></label>
     <button id="play" type="button" aria-pressed="false">Play</button>
-    <label>Speed <select id="playback-speed"><option value="1">1 session/sec</option><option value="2">2 sessions/sec</option><option value="4" selected>4 sessions/sec</option><option value="8">8 sessions/sec</option><option value="16">16 sessions/sec</option></select></label>
+    <label>Speed <select id="playback-speed"><option value=".5">0.5 sessions/sec</option><option value="1">1 session/sec</option><option value="2">2 sessions/sec</option><option value="4" selected>4 sessions/sec</option><option value="8">8 sessions/sec</option><option value="16">16 sessions/sec</option><option value="32">32 sessions/sec</option></select></label>
     <label class="timeline">Issue date <input type="range" id="issue" min="0" value="0"><output id="issue-label"></output></label>
   </div>
 </footer>

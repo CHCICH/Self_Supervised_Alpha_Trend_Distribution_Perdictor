@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const D = crossMarketData, L = latentData;
 const slides = Array.from(document.querySelectorAll(".slide"));
-const ticker = $("ticker"), issue = $("issue"), predictor = $("predictor"), pair = $("pair");
+const ticker = $("ticker"), issue = $("issue"), pair = $("pair");
 const playbackSpeed = $("playback-speed");
 const colors = ["#225ec7","#a34889","#067a71","#b95729","#6b4db3","#157baf","#987018","#7a4e35","#474ec6","#257e32"];
 const formatter = new Intl.NumberFormat("en-US",{maximumFractionDigits:2});
@@ -62,7 +62,7 @@ document.addEventListener("keydown", event => {
   if (event.key === "ArrowLeft") navigate(-1);
   if (event.key === "ArrowRight") navigate(1);
 });
-for (const id of ["ticker","predictor","horizon","retention","pair","all-latent","latent-view","projection"]) {
+for (const id of ["ticker","horizon","retention","pair","all-latent","latent-view","projection"]) {
   $(id).addEventListener("input", requestRender);
 }
 issue.addEventListener("input", () => { stop(); requestRender(); });
@@ -118,7 +118,7 @@ function state() {
   const ranks = D.tickers.map((_, i) => i).filter(i => i !== market);
   ranks.sort((a,b) => Math.abs(dependence.pearson[market][b]) - Math.abs(dependence.pearson[market][a]));
   return {index,market,session,horizon,dependence,order:[market,...ranks],
-    model:predictor.value,retention:number("retention",.9),phase};
+    model:"Transformer",retention:number("retention",.9),phase};
 }
 function render() {
   const s = state();
@@ -126,12 +126,11 @@ function render() {
   issue.setAttribute("aria-valuetext", D.dates[s.session]);
   switch (slides[slide].id) {
     case "prior": {
-      const close = D.close[s.session][s.market];
-      const [lower,upper] = D.paths[s.model][s.index][s.horizon-1][s.market];
-      $("cover-title").textContent = D.tickers[s.market] + " · " + s.model + " forecast";
-      $("cover-forecast-summary").textContent = "Dashed edges · Lead " + s.horizon +
-        " band " + usd.format(close * (1 + lower/100)) + " to " + usd.format(close * (1 + upper/100));
-      drawPrices($("cover-chart"),s,s.market,true,true);
+      $("cover-title").textContent = D.tickers[s.market] + " · Adaptive tanh";
+      $("box-parameters").textContent = "Starting half-width: " + D.boxScale +
+        " × median daily move. Minimum clearance ε: " + percent.format(D.epsilonFraction) + " of that half-width.";
+      $("cover-forecast-summary").textContent = "Blue-green edges use a one-sided tanh smoother. The observed close stays inside.";
+      drawPrices($("cover-chart"),s,s.market,false,true);
       break;
     }
     case "markets": drawMarkets(s); drawMetrics(s); break;
@@ -173,7 +172,7 @@ function region(ctx, upper, lower, color) {
   ctx.fill();
 }
 
-function drawPrices(canvas, s, market, showFuture, detailed = false) {
+function drawPrices(canvas, s, market, showFuture, detailed = false, mean = null) {
   const {ctx,width,height} = canvasFrame(canvas);
   if (!width || !height) return;
   const history = detailed ? 62 : 33;
@@ -182,7 +181,8 @@ function drawPrices(canvas, s, market, showFuture, detailed = false) {
   const limits = D.bands.slice(start,s.session+1).map(row => row[market]);
   const predictions = showFuture ? D.paths[s.model][s.index].slice(0,s.horizon).map(row =>
     row[market].map(change => D.close[s.session][market] * (1 + change/100))) : [];
-  const all = close.concat(limits.flat(),predictions.flat());
+  const meanPrice = mean === null ? null : close.at(-1)*(1+mean/100);
+  const all = close.concat(limits.flat(),predictions.flat(),meanPrice === null ? [] : [meanPrice]);
   const lo = Math.min(...all), hi = Math.max(...all), pad = Math.max(.04,(hi-lo)*.08);
   const left = detailed ? 51 : 4, right = width - 8, top = 11, bottom = height - (detailed ? 28 : 6);
   const split = showFuture ? left + (right-left)*.69 : right;
@@ -212,6 +212,9 @@ function drawPrices(canvas, s, market, showFuture, detailed = false) {
     stroke(ctx,[[split,top],[split,bottom]],"#aabbd5",1,[3,4]);
   }
   stroke(ctx,close.map((price,i) => [x(i),y(price)]),"#203755",detailed ? 2.05 : 1.35);
+  if (meanPrice !== null) {
+    stroke(ctx,[[split,y(close.at(-1))],[right,y(meanPrice)]],"#a85d16",2.1);
+  }
   if (detailed) {
     ctx.fillStyle = "#52627b";
     ctx.textAlign = "left";
@@ -262,7 +265,7 @@ $("matrix").addEventListener("pointerleave",()=> { $("matrix-tip").hidden=true; 
 
 function drawMetrics(s) {
   const symbol = D.tickers[s.market];
-  const names = ["Persistence","RNN","Transformer"];
+  const names = ["Persistence","Transformer"];
   $("metrics-caption").textContent = symbol + " · Lead " + s.horizon + " · 2026 holdout";
   $("metric-rows").replaceChildren(...names.map(name => {
     const score = scoreIndex.get([name,symbol,s.horizon].join(":"));
@@ -300,12 +303,16 @@ function density(parts,value,student) {
 
 function drawMarkets(s) {
   $("price-title").textContent = D.tickers[s.market] + " · " + D.names[s.market];
-  drawPrices($("detail-price"),s,s.market,true,true);
+  const {mixture,student} = marginal(s,s.market);
+  const mean = mixture.reduce((total,c)=>total+c.location*c.weight,0);
+  const factor = (1+mean/100).toFixed(4);
+  drawPrices($("detail-price"),s,s.market,true,true,mean);
+  $("mean-direction").textContent = "Gold line · Mixture mean multiplier " + factor +
+    " · " + (mean > 0 ? "up" : mean < 0 ? "down" : "flat");
   prices.forEach(({button,canvas},i) => {
     button.setAttribute("aria-pressed", i === s.market);
     drawPrices(canvas,s,i,true);
   });
-  const {mixture,student} = marginal(s,s.market);
   const {ctx,width,height} = canvasFrame($("marginal"));
   if (!width || !height) return;
   const range = plotRange(s.market,s.horizon), bins = 82;
@@ -325,7 +332,6 @@ function drawMarkets(s) {
   ctx.fillStyle = "#2a72d98f";
   mass.forEach((p,i)=>ctx.fillRect(x(values[i]),y(p),Math.max(.2,x(values[i+1])-x(values[i])-.55),bottom-y(p)));
   stroke(ctx,[[x(0),top],[x(0),bottom]],"#637995",1,[3,3]);
-  const mean = mixture.reduce((total,c)=>total+c.location*c.weight,0);
   if (Math.abs(mean)<range) stroke(ctx,[[x(mean),top],[x(mean),bottom]],"#9d315e",1.4,[5,3]);
   ctx.fillStyle = "#52627b";
   for (let i=0;i<=4;i++) {

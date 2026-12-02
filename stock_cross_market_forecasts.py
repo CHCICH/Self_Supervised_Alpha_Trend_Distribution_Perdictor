@@ -6,7 +6,6 @@ import sys
 
 import numpy as np
 import torch
-from scipy.signal import lfilter
 from scipy.spatial import cKDTree
 from scipy.special import ndtri, stdtr
 from scipy.stats import rankdata
@@ -26,6 +25,8 @@ WEIGHTS /= WEIGHTS.sum()
 SLOPE_MAX = 2.5
 SLOPE_MIN = .25
 SLOPE_EPS = .002
+BOX_SCALE = 2.9
+EPSILON_FRACTION = .15
 
 
 def panel_envelopes(closes, train_end):
@@ -33,11 +34,13 @@ def panel_envelopes(closes, train_end):
     result = []
     for close in closes.T:
         scale = max(.01, float(np.median(np.abs(np.diff(close[:train_end])))))
-        delta = 2 * scale
-        epsilon = .1 * delta
+        delta = BOX_SCALE * scale
+        epsilon = EPSILON_FRACTION * delta
         raw, _ = reset_band(close, delta, 2 * scale, epsilon)
-        smoothed = np.array([lfilter([.2], [1., -.8], curve, zi=[.8 * curve[0]])[0]
-                             for curve in raw])
+        weights = np.diff(np.tanh(np.arange(13) / 4))
+        weights /= weights.sum()
+        smoothed = np.array([np.convolve(np.pad(curve, (len(weights)-1, 0), mode="edge"),
+                                         weights, mode="valid") for curve in raw])
         smoothed[0] = np.minimum(smoothed[0], close - epsilon)
         smoothed[1] = np.maximum(smoothed[1], close + epsilon)
         result.append(smoothed.T)
@@ -70,18 +73,6 @@ def decode(states, center, scale):
     return np.stack((mid - radius, mid + radius), axis=-1)
 
 
-class CrossRNN(nn.Module):
-    def __init__(self, stocks):
-        super().__init__()
-        self.stocks = stocks
-        self.rnn = nn.RNN(stocks * 2, 64, batch_first=True)
-        self.head = nn.Linear(64, HORIZON * stocks * 2)
-
-    def forward(self, x):
-        states, _ = self.rnn(x.flatten(2))
-        return self.head(states[:, -1]).reshape(-1, HORIZON, self.stocks, 2)
-
-
 class CrossTransformer(nn.Module):
     def __init__(self, stocks):
         super().__init__()
@@ -89,20 +80,20 @@ class CrossTransformer(nn.Module):
         self.project = nn.Linear(2, d)
         self.time = nn.Parameter(torch.randn(LOOKBACK, d) * .15)
         self.stock = nn.Parameter(torch.randn(stocks, d) * .15)
-        self.temporal = nn.MultiheadAttention(d, 4, batch_first=True)
-        self.temporal_norm = nn.LayerNorm(d)
-        self.cross = nn.TransformerEncoderLayer(d, 4, dim_feedforward=48,
-                                               dropout=.05, batch_first=True)
+        self.attention = nn.MultiheadAttention(d, 4, batch_first=True)
+        self.attention_norm = nn.LayerNorm(d)
+        self.block = nn.Sequential(nn.Linear(d, 48), nn.GELU(), nn.Linear(48, d))
+        self.block_norm = nn.LayerNorm(d)
         self.head = nn.Linear(d, 2 * HORIZON)
 
     def forward(self, x):
-        batch, sessions, stocks, _ = x.shape
         embedded = self.project(x) + self.time[None, :, None] + self.stock[None, None]
-        time = embedded.transpose(1, 2).reshape(batch * stocks, sessions, -1)
-        query = time[:, -1:]
-        context, _ = self.temporal(query, time, time, need_weights=False)
-        summaries = self.temporal_norm(query + context).reshape(batch, stocks, -1)
-        return self.head(self.cross(summaries)).reshape(batch, stocks, HORIZON, 2).transpose(1, 2)
+        history = embedded.flatten(1, 2)
+        query = embedded[:, -1]
+        context, _ = self.attention(query, history, history, need_weights=False)
+        summaries = self.attention_norm(query + context)
+        output = self.block_norm(summaries + self.block(summaries))
+        return self.head(output).reshape(len(x), x.shape[2], HORIZON, 2).transpose(1, 2)
 
 
 def fit_model(model_type, train, target, validation, epochs):
@@ -375,7 +366,7 @@ def main():
     test_x = features(forecast_history)
     predictions = {}
     checkpoints = {}
-    for name, cls in (("RNN", CrossRNN), ("Transformer", CrossTransformer)):
+    for name, cls in (("Transformer", CrossTransformer),):
         epoch = fit_model(cls, x, y, validation, 12)
         _, forecast = fit_model(cls, full_x, full_y, None, epoch)
         predictions[name] = decode(forecast(test_x), *normalization(forecast_history))
@@ -394,6 +385,7 @@ def main():
         "tickers": list(STOCKS), "names": list(STOCKS.values()),
         "dates": dates.tolist(), "close": close.round(4).tolist(), "bands": bounds.round(4).tolist(),
         "issues": issues.tolist(), "trainEnd": str(dates[train - 1]), "checkpoints": checkpoints,
+        "boxScale": BOX_SCALE, "epsilonFraction": EPSILON_FRACTION,
         "correlations": copula_dependence(close, train),
         "scores": [[*row[:4], *(round(x, 5) for x in row[4:])] for row in scores],
         "paths": {name: ((data / close[issues, None, :, None] - 1) * 100).round(4).tolist()

@@ -1,0 +1,121 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme{whale}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\usepackage{amsmath,amssymb,graphicx}
+\graphicspath{{presentation_figures/}}
+\input{example.tex}
+\title[Cross-Market Envelope Forecasting]{Cross-Market Envelope Forecasting}
+\subtitle{EECE 490 Progress Report}
+\author[C. El Haddad, A. Abdul Sater, A. Sobh]{Charbel El Haddad \quad Ali Abdul Sater \quad Ali Sobh}
+\institute[AUB]{Department of Electrical and Computer Engineering\\American University of Beirut}
+\date{December 2026}
+\begin{document}
+
+\begin{frame}{1. Previous Work \& Current Problem}
+{\large Cross-Market Envelope Forecasting}\par
+\smallskip
+{\small EECE 490 Progress Report \quad Charbel El Haddad, Ali Abdul Sater, Ali Sobh}
+\medskip
+\begin{columns}[T]
+\begin{column}{.48\textwidth}
+\begin{block}{Previous Work}
+\begin{itemize}
+\item Fitted Student's \(t\) to daily close changes and Gamma to intraday ranges.
+\item Tested single-stock forecasts and measured interval coverage.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{.48\textwidth}
+\begin{block}{Current Problem}
+\begin{itemize}
+\item Use 60 past sessions across 20 stocks to predict both envelope edges, up to 30 sessions ahead.
+\item Train through December 2024. Evaluate on the 2026 holdout.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+\[
+Y_{i,h}=S_{i,t+h}-S_{i,t},
+\qquad p(Y_{i,h}\mid\mathcal H_t),\qquad
+\mathcal H_t=\{(L_{j,s},U_{j,s}):1\le j\le20,\ t-59\le s\le t\}.
+\]
+\end{frame}
+
+\begin{frame}{2. Adaptive Tanh Envelopes}
+\begin{columns}[c]
+\begin{column}{.28\textwidth}
+\begin{block}{Box Parameters}
+\[
+\begin{aligned}
+\delta_i&=2.9\,\operatorname{median}|\Delta S_i|,\\
+\epsilon_i&=0.15\delta_i.
+\end{aligned}
+\]
+\small Reset near either edge. Apply a one-sided tanh smoother and enforce the minimum gap at each close.
+\end{block}
+\end{column}
+\begin{column}{.70\textwidth}
+\centering
+\includegraphics[width=\linewidth]{adaptive.pdf}\\[-.2ex]
+{\scriptsize AAPL, \ExampleDate. The median daily move is estimated through 2024.}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{3. Transformer Forecast \& Conditional Distribution}
+\small
+One Transformer uses the past envelope edges of all 20 stocks to forecast each stock's future edges.
+\[
+f_i(y\mid\mathcal H_t)=\sum_{h=1}^{\Delta T}w_h f_{i,h}(y\mid\mathcal H_t),
+\qquad w_h\propto r^{h-1}.
+\]
+\centering
+\includegraphics[width=.91\linewidth,height=.55\textheight,keepaspectratio]{forecast.pdf}\\
+{\scriptsize AAPL, \ExampleDate, 15 sessions. Gold shows the mean direction, with multiplier \MeanMultiplier.}\\
+{\scriptsize At lead 15, 2026 close coverage across 20 stocks was \ModelCoverage\ for the Transformer and \BaselineCoverage\ for persistence.}
+\end{frame}
+
+\begin{frame}{4. Joint Distribution}
+\begin{columns}[c]
+\begin{column}{.36\textwidth}
+\begin{block}{Shared Forecast Lead}
+\small The Gaussian copula joins the two conditional return distributions at each lead. The weighted mixture combines the joint densities.
+\end{block}
+\small Dependence is fitted through 2024.
+\end{column}
+\begin{column}{.60\textwidth}
+\centering
+\includegraphics[height=.68\textheight,keepaspectratio]{joint.pdf}\\
+{\scriptsize AAPL and \PairStock, \ExampleDate.}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{5. Latent Loss}
+\begin{block}{Envelope Drift}
+The encoder maps distribution bins into three coordinates. The two edge losses preserve upper and lower drift.
+\[
+\mathcal L=\mathcal L_{\mathrm{recon}}
++\alpha\mathcal L_{\mathrm{up}}+\beta\mathcal L_{\mathrm{low}}
++\gamma\mathcal L_{\mathrm{smooth}},
+\qquad z=g(x).
+\]
+\end{block}
+\begin{block}{Local Slope}
+\[
+q(x,y)=\frac{\lVert g(x)-g(y)\rVert_2}
+                 {d_{\mathrm{rel}}(x,y)+\varepsilon_s}.
+\]
+Penalize steep local slopes. Apply a lower slope threshold only when the observed envelope is moving.
+\end{block}
+\end{frame}
+
+\begin{frame}{6. Latent Drift Demonstration}
+\centering
+\includegraphics[width=.94\linewidth,height=.75\textheight,keepaspectratio]{latent.pdf}\\
+\small Solid lines show observed drift. Dashed lines show the 15-session forecast.\\[-.15ex]
+{\scriptsize AAPL and \PairStock, \ExampleDate. The 2D panel projects the same latent paths.}
+\end{frame}
+\end{document}
