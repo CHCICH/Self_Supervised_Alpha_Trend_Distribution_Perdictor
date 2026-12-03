@@ -1,0 +1,156 @@
+% Editable reconstruction from the supplied eight-slide PDF.
+% The four figures are extracted from the supplied PDF.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme{whale}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\graphicspath{{presentation_figures/}}
+\setbeamertemplate{navigation symbols}{}
+
+\definecolor{projectblue}{HTML}{174A91}
+\definecolor{navy}{HTML}{193355}
+\definecolor{blockshade}{HTML}{F9FAFC}
+\setbeamercolor{structure}{fg=projectblue}
+\setbeamercolor{palette primary}{bg=projectblue,fg=white}
+\setbeamercolor{palette secondary}{bg=navy,fg=white}
+\setbeamercolor{palette tertiary}{bg=projectblue,fg=white}
+\setbeamercolor{block title}{bg=projectblue,fg=white}
+\setbeamercolor{block body}{bg=blockshade,fg=black}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\title[Smoothed Envelopes \& Latent Market Dynamics]
+      {Smoothed Price Envelopes \& Cross-Market Latent Dynamics}
+\subtitle{EECE 490 --- Final Project Presentation}
+\author[C. El Haddad, A. Abdul Sater, A. Sobh]
+       {Charbel El Haddad \quad Ali Abdul Sater \quad Ali Sobh}
+\institute[AUB]{Department of Electrical and Computer Engineering\\American University of Beirut}
+\date{December 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{1. Problem Formulation \& Predictive Objective}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \begin{block}{Stochastic Market Framework}
+        \begin{itemize}
+          \item \textbf{Filtered Space:} $(\Omega,\mathcal F,\{\mathcal F_t\}_{t\ge0},\mathbb P)$ with adapted price process $\{S_t\}_{t\ge0}$.
+          \item \textbf{Universe:} Top 20 large-cap tech equities at daily resolution ($\Delta t=1$ day).
+          \item \textbf{Horizon Increment:} $Y_{t,h}:=S_{t+h}-S_t$ for $h>0$.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \begin{block}{Core Objective}
+        \begin{itemize}
+          \item Direct spot-price curve fitting is ill-posed due to non-stationarity and heavy-tailed shocks.
+          \item \textbf{Goal:} Estimate the conditional distribution $p_t(Y_{t,h}\mid S_t,\mathcal F_t)$ over multi-day horizons.
+          \item \textbf{New Paradigm:} Shift from direct spot prediction to \textbf{smoothed price envelopes} to bound uncertainty.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{2. Previous Work: Single-Market Spot Prediction}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \begin{block}{Evaluated Single-Asset Methods}
+        \centering\scriptsize
+        \begin{tabular}{ll}
+          \toprule
+          \textbf{Method Family} & \textbf{2026 Out-of-Sample Result}\\
+          \midrule
+          Empirical MLE ($t_\nu,\Gamma$) & Captures heavy tails; static\\
+          Deterministic Basis & Fails on regime shifts\\
+          AR-$k$ Linear & Lags sharp reversals\\
+          Vanilla RNN / LSTM & Drift decay over horizon\\
+          Causal $t$-Random Walk & Unbounded multi-day spread\\
+          \bottomrule
+        \end{tabular}
+      \end{block}
+      \smallskip
+      {\scriptsize\textbf{Takeaway:} Direct single-stock spot prediction suffers from high variance, motivating our new smoothed envelope approach.\par}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{single_market_spot.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{3. Single-Market Smoothed Envelope Forecasting}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \begin{block}{From Spot Prices to Smoothed Envelopes}
+        \begin{itemize}
+          \item Extracted smoothed upper and lower envelopes $[L_t,U_t]$ to filter high-frequency price noise.
+          \item Trained RNN and Transformer models on historical $[L_s,U_s]$ to forecast future bounds $[\widehat L_{t+h},\widehat U_{t+h}]$.
+          \item Interactive single-asset trajectories and coverage metrics are showcased in the web demo.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{single_market_envelope.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{4. Multi-Market Envelopes \& Sample Distribution}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \begin{block}{Joint $N=20$ Market Extension}
+        \begin{itemize}
+          \item Extended the single-market envelope formulation to take historical bounds $\{(L_{i,s},U_{i,s})\}_{i=1}^{20}$ across all 20 equities jointly.
+          \item Predicting smoothed bounds $[\widehat L_{i,t+h},\widehat U_{i,t+h}]$ rather than raw spot prices avoids high-frequency noise.
+          \item Reconstructed the conditional sample distribution $p(Y_{i,h}\mid\mathcal H_t)$ directly from predicted envelopes (visualized on the website).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{cross_market_distribution.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{5. Drift- \& Smoothness-Preserving Latent Projection}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.53\textwidth}
+      \begin{block}{Modified Composite Loss}
+        \[
+          \mathcal L=\mathcal L_{\mathrm{recon}}+\alpha\mathcal L_{\mathrm{drift}}
+          +\beta\mathcal L_{\mathrm{ceil}}+\gamma\mathcal L_{\mathrm{floor}}
+        \]
+        The loss is modified from standard reconstruction to directly encode path behavior in the latent space
+      \end{block}
+    \end{column}
+    \begin{column}{.43\textwidth}
+      \begin{block}{Three Factors Accounted For}
+        \begin{itemize}
+          \item \textbf{Drift} ($\mathcal L_{\mathrm{drift}}$): Preserves directional shifts in the envelope edges.
+          \item \textbf{Smoothness / Ceiling} ($\mathcal L_{\mathrm{ceil}}$): Prevents erratic jumps and overly steep changes.
+          \item \textbf{Rate of Change / Floor} ($\mathcal L_{\mathrm{floor}}$): Keeps active transitions from collapsing.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{6. Latent Market Trajectories \& Inference}
+  \centering
+  \includegraphics[width=.55\textwidth]{latent_trajectories.png}
+\end{frame}
+
+\begin{frame}{Interactive Web Explorer \& Live Forecasts}
+  \begin{block}{Explore the Interactive Application}
+    \centering
+    \url{https://serene-marshmallow-6bb1a0.netlify.app/}
+  \end{block}
+\end{frame}
+
+\end{document}
