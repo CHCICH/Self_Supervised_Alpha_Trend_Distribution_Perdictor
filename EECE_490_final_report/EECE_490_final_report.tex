@@ -1,0 +1,278 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=.88in,headsep=12pt]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs}
+\usepackage[colorlinks=true, urlcolor=blue, linkcolor=black, citecolor=black]{hyperref}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{report_figures/}}
+\setlength{\parskip}{.3em}
+\setlength{\textfloatsep}{16pt plus 3pt minus 4pt}
+\setlength{\intextsep}{12pt plus 3pt minus 3pt}
+\makeatletter
+\newenvironment{inlinefigure}{\par\medskip\noindent
+  \begin{minipage}{\linewidth}\centering\def\@captype{figure}}
+  {\end{minipage}\par\medskip}
+\newenvironment{inlinetable}{\par\medskip\noindent
+  \begin{minipage}{\linewidth}\centering\def\@captype{table}}
+  {\end{minipage}\par\medskip}
+\def\ps@report{%
+  \def\@oddhead{\vbox{\hbox to\textwidth{\small\itshape EECE 490 Final Report\hfil
+    Smoothed Price Envelopes and Cross-Market Latent Dynamics}\vskip2pt\hrule}}%
+  \let\@evenhead\@oddhead
+  \def\@oddfoot{\hfil\thepage\hfil}\let\@evenfoot\@oddfoot}
+\makeatother
+\newcommand{\repo}{https://github.com/CHCICH/Self_Supervised_Alpha_Trend_Distribution_Perdictor}
+\newcommand{\demo}{https://serene-marshmallow-6bb1a0.netlify.app/}
+\title{\bfseries Smoothed Price Envelopes and Cross-Market Latent Dynamics\\[3pt]
+\large Multi-Horizon Distribution Forecasting for Technology Equities}
+\author{Charbel El Haddad \qquad Ali Abdul Sater \qquad Ali Sobh\\[2pt]
+\small Department of Electrical and Computer Engineering, American University of Beirut}
+\date{\small EECE 490 Final Report \qquad December 6, 2026}
+\begin{document}
+\pagestyle{report}
+\maketitle
+\begin{abstract}
+Forecasts of equity price changes need to describe both likely movement and uncertainty. We study 20 technology equities over 1,539 shared trading sessions, extending an initial SPY and QQQ proposal and single-stock forecast benchmarks. We construct causal adaptive price envelopes with a minimum distance from the observed close. A Transformer uses 60 sessions of envelopes from all 20 stocks and predicts both edges for each of the next 30 sessions. We map these edges into lead-specific Student-\(t\) mixtures and combine the marginals with a Gaussian copula. Separately, a three-dimensional autoencoder represents distributions while penalizing steep local changes and preserving envelope drift. On the 2026 holdout, the Transformer achieved 33.0\% close coverage at lead 15 against an 80\% target, compared with 34.9\% for band persistence and 65.4\% for historical return quantiles. Restricting attention to the target stock slightly improved mean envelope error at leads 15 and 30 under the matched training protocol. The pipeline produces interpretable distribution and latent-path visualizations, while the observed undercoverage limits its use for uncertainty estimation.
+\end{abstract}
+
+\section{Introduction}
+A forecast of the next closing price gives little information about the range of outcomes a model considers plausible. Our initial proposal framed the task as estimating distributions of future changes from information available at the forecast date. Its preliminary dataset contained SPY and QQQ. The progress stage moved to 20 technology stocks and tested whether time-only or lagged models could extrapolate prices and intraday ranges. A rolling lagged forecast has access to newer observations than a fixed-origin forecast. That difference helps explain why short rolling forecasts can look much closer to the observed path.
+
+Let \(S_{i,t}\) be stock \(i\)'s closing price on session \(t\), and let \(h\) count trading sessions ahead. The forecast target is the dollar change \(Y_{i,t,h}=S_{i,t+h}-S_{i,t}\). We call the information available at the issue date \(t\) the history \(\mathcal H_t\). The system forecasts lower and upper price envelopes, uses them to build return distributions, and projects envelope dynamics into three dimensions (Figure~\ref{fig:overview}). We benchmark interval quality and test whether each stock benefits from attending to other stocks.
+
+\begin{inlinefigure}
+\begin{tikzpicture}[
+  workflow box/.style={draw=black!45, fill=black!3, rounded corners=2pt,
+               align=center, text width=4.55cm, minimum height=1.35cm, font=\small},
+  workflow output/.style={workflow box, text width=5.2cm, draw=blue!45!black, fill=blue!3},
+  workflow line/.style={line width=.65pt, draw=black!65}]
+  \node[workflow box] (close) at (-5.25,0) {\textbf{Observed closing prices}\\20 stocks on a\\shared trading calendar};
+  \node[workflow box] (edges) at (0,0) {\textbf{Smooth price envelopes}\\Lower and upper bounds\\from prices observed so far};
+  \node[workflow box] (forecast) at (5.25,0) {\textbf{Cross-stock Transformer}\\Uses 60 past sessions\\to forecast 30 future sessions};
+  \node[workflow output] (density) at (-3,-2) {\textbf{Distribution of future returns}\\Estimate the range of moves\\and how stocks may move together};
+  \node[workflow output] (latent) at (3,-2) {\textbf{3D market trajectories}\\Compare how observed and\\forecast envelopes evolve};
+  \draw[workflow line,->] (close.east) -- (edges.west);
+  \draw[workflow line,->] (edges.east) -- (forecast.west);
+  \draw[workflow line,->] (forecast.south) -- (5.25,-1) -| (density.north);
+  \draw[workflow line,->] (3,-1) -- (latent.north);
+\end{tikzpicture}
+\caption{The forecast uses only closing prices available at the issue date. The predicted bounds set the spread of future returns and can be projected alongside observed bounds to compare their motion.}
+\label{fig:overview}
+\end{inlinefigure}
+
+\newpage
+
+\section{Related Work}
+Heavy tails and changing volatility are common in financial returns \cite{cont}. The proposal explored \(\ell_1\) trend filtering for piecewise linear trends \cite{kim}. The implemented one-sided filter produces envelopes available at the close, avoiding the look-ahead introduced by centered smoothers.
+
+Our baselines include recurrent models \cite{lstm} and a model with Time2Vec \cite{time2vec}, a learned encoding of time. The cross-market model uses attention \cite{attention} with separate learned vectors for each stock and each lag. Where conditioned normalizing flows \cite{rasul} learn a density directly, our mixture ties percentiles to forecast edges. We assess those edges using coverage and interval score \cite{gneiting}. The autoencoder \cite{hinton} adds losses for changes in the envelope and in the latent coordinates.
+
+\section{Data}
+The final dataset uses Yahoo Finance daily historical quotes \cite{yahoo,yfinance}. It is a balanced panel with 1,539 shared U.S. trading sessions from September 30, 2020 to November 13, 2026 and 30,780 stock-session records. Palantir's first trading session sets the common start. The fixed project cohort contains AAPL, NVDA, MSFT, GOOGL, TSM, AVGO, META, MU, AMD, ASML, PLTR, ORCL, INTC, AMAT, SAP, LRCX, TXN, PANW, IBM, and CRWD. Using a fixed cohort introduces possible selection and survivorship effects.
+
+The snapshot stores open, high, low, split-adjusted close as supplied by Yahoo, and volume. The intraday range is daily high minus daily low. The close change is \(S_{i,t}-S_{i,t-1}\), using the preceding trading session across weekends and holidays. The first change for each stock is undefined. All five recorded fields are present on the shared dates. Across stocks, the standard deviation of daily percentage returns ranged from 1.72\% to 4.39\%, with a median of 2.68\%. The final model builds its inputs from closing prices.
+
+\begin{inlinetable}
+\small
+\caption{Chronological roles in the final cross-market experiment.}
+\label{tab:split}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Period & Sessions & Role\\
+\midrule
+Sep.\ 30, 2020--Dec.\ 31, 2024 & 1,070 & Model estimation, including 2024 validation\\
+2025 & 250 & No parameter fit, past context at the 2026 boundary\\
+Jan.\ 2--Nov.\ 13, 2026 & 219 & Held-out target sessions\\
+\bottomrule
+\end{tabular}
+\end{inlinetable}
+
+We fit a Gaussian and a Student-\(t\) by maximum likelihood to 1,069 daily close changes per stock through 2024. A gamma distribution starting at zero describes the high--low range. The Student-\(t\) has a lower Akaike information criterion (AIC), which rewards fit and penalizes extra parameters, for all 20 stocks. For AAPL, its degrees of freedom are 5.80 and its AIC is 54.2 lower than the Gaussian's. Figure~\ref{fig:distributions} shows the fit on the same training sample. We also produced ticker-level distribution galleries and a daily spotlight from the latest session. These fits describe distributional shape without accounting for temporal dependence.
+
+\begin{inlinefigure}
+\includegraphics[width=\linewidth]{distributions.png}
+\caption{AAPL fitting-period distributions. (a) Gaussian and Student-\(t\) fits to 1,069 daily close changes. The Student-\(t\) follows the sharper peak more closely. (b) Gamma fit with its lower endpoint at zero, using 1,070 daily high--low ranges.}
+\label{fig:distributions}
+\end{inlinefigure}
+
+\newpage
+\section{Methods}
+\subsection{Point forecast benchmarks}
+The first stage compared time-only curves, lagged linear regression, recurrent neural networks (RNNs), and long short-term memory networks (LSTMs) on the open, close, and high--low range. We explored polynomial, trigonometric, and log terms, including a separate AAPL comparison of Fourier and log-weighted Fourier bases. The saved fixed-origin comparison uses flat, damped, and shifted-power forecasts. Rolling models use 60 observed sessions to forecast blocks of 1--10, 20, or 30 sessions. The Student-\(t\) walk starts each block at the latest observed close and fits increments before the holdout. A separate single-stock Transformer uses Time2Vec. The one-month gallery zooms in on the final month of the forecasts.
+
+\subsection{Causal adaptive envelopes}
+Let \(d_i\) be stock \(i\)'s median absolute daily close change in the fitting period, floored at \$0.01. The starting half-width is \(\delta_{i,0}=2.9d_i\), and the minimum clearance is \(\epsilon_i=0.15\delta_{i,0}\). The center starts at the first close. When a daily move comes within \(\epsilon_i\) of an edge, we interpolate the crossing along the observed segment and move the center there. A large move can trigger several resets. Let \(\delta\) be the current half-width and \(\Delta\tau\) the time since the previous crossing, in sessions. The reset rate is \(\delta/\max(1,\Delta\tau)\). Above \(2d_i\), the half-width expands by a factor of at least 1.35, up to \(5\delta_{i,0}\). Otherwise it shrinks by 10\% down to \(\delta_{i,0}\). After five sessions without a crossing it can shrink by 3\% per session if clearance permits.
+
+We smooth each edge with a 12-session weighted average that emphasizes recent days. The weight \(j\) sessions back is proportional to \(\tanh((j+1)/4)-\tanh(j/4)\). We clip the smoothed edges to keep the required gap from the observed close:
+\[
+ \underbrace{L_{i,t}\le S_{i,t}-\epsilon_i}_{\text{lower edge}},
+ \qquad
+ \underbrace{U_{i,t}\ge S_{i,t}+\epsilon_i}_{\text{upper edge}}.
+\]
+Here \(L_{i,t}\) and \(U_{i,t}\) are the fitted lower and upper edges. Figure~\ref{fig:adapt} shows them on actual AAPL closes. We also explored Gaussian and local polynomial smoothing, rolling-extrema B\'ezier bands, and adaptive sigmoid smoothing, alongside Bollinger, Keltner, and Donchian channels. Earlier single-stock benchmarks used linear, RNN, LSTM, and persistence forecasts of envelope edges, with a ten-session buffer for centered labels.
+
+\begin{inlinefigure}
+  \includegraphics[width=.84\linewidth]{adaptive.png}
+  \caption{AAPL observed close and causal adaptive tanh bounds at the June 1, 2026 forecast origin. The price is enclosed by construction on the observed segment.}
+  \label{fig:adapt}
+\end{inlinefigure}
+
+\subsection{Multi-stock Transformer}
+At issue date \(t\), the input contains 60 sessions of bounds per stock. For an envelope with lower edge \(L\) and upper edge \(U\), the midpoint is \(m=(L+U)/2\) and the half-width is \(a=(U-L)/2\). The model predicts midpoint change relative to the issue-date midpoint \(m_{i,t}\), and the logarithm of the half-width scaled by that same midpoint. We apply the same transformation to the input history and standardize using fitting data. Converting predictions back to prices gives a positive half-width and keeps the lower edge below the upper edge.
+
+\newpage
+\paragraph{Attention and training.}
+Each stock and session is represented by a 24-number vector, or token, built from the midpoint, half-width features, and learned stock and lag vectors. The latest token for each stock queries all \(60\times20=1{,}200\) tokens through \(t\), using four attention heads. A feed-forward block of width 48 and a linear layer predict 30 values per feature and stock. Training minimizes mean squared error (MSE) in standardized units using AdamW (step size \(0.002\), weight decay \(0.001\)), batches of 64, and a maximum gradient norm of 1. We select the number of passes through the training data on the second half of 2024 and refit for four passes through December 2024 with seed 490. Test weights stay fixed and inputs update through each issue close.
+
+\subsection{Conditional and joint price-change densities}
+We put prices on a shared scale by expressing each future change as a percentage of the issue close, \(r_{i,t,h}=100Y_{i,t,h}/S_{i,t}\). For each stock and lead, we mix two Student-\(t\) components with five degrees of freedom. A reference based on the last ten observed sessions shifts weight toward the upper component when it lies closer to the upper edge. We then stretch and shift the mixture so its 10th and 90th percentiles match the two forecast bounds. The bounds therefore specify the nominal central 80\% interval. Actual coverage is measured separately in Section~5.
+
+The explorer summarizes all leads through \(\Delta T\) with a weighted average of their densities:
+\[
+ \text{Displayed density at return }r
+   =\sum_{h=1}^{\Delta T} w_h\,f_{i,h}(r).
+\]
+Here \(f_{i,h}(r)\) is the density for stock \(i\) at lead \(h\), using only information available at \(t\). By default, \(\Delta T=15\) and each lead gets 90\% of the previous lead's weight before the weights \(w_h\) are normalized to sum to one. For a forecast exactly 15 sessions ahead, use the lead-15 density alone.
+
+To combine markets, we fit a Gaussian copula for each lead. This joins the stock-specific distributions using dependence estimated from historical returns. We map return ranks through 2024 to normal quantiles, estimate their correlations, and shrink the off-diagonal correlations by 10\% toward zero. Stocks in a joint draw share the same lead. The dependence estimate remains fixed for a given lead, so it does not adapt to changes in market conditions. Figure~\ref{fig:densities} shows an example for Apple (AAPL) and NVIDIA (NVDA).
+
+\begin{inlinefigure}
+\includegraphics[width=.96\linewidth]{forecast.png}
+\caption{AAPL forecast issued June 1, 2026. The dashed line at left shows closes observed after issuance, plotted for comparison with the forecast bounds. At right, the return density averages the first 15 leads using decaying weights.}
+\label{fig:forecast}
+\end{inlinefigure}
+
+\newpage
+\subsection{Drift-preserving latent representation}
+For each stock and session, we form a recency-weighted mixture over its last 15 observed envelope pairs across 50 fixed return bins. Each bin contributes its center position and the square root of its probability mass, yielding a 100-dimensional input vector \(x_t\) at session \(t\). An encoder maps \(x_t\) to three latent coordinates \(z_t\), and a decoder reconstructs the input via the map \(\phi(x_t)\).
+
+We train the model by minimizing
+\[
+ \mathcal{L} = \mathcal{L}_{\mathrm{recon}} + \alpha \mathcal{L}_{\mathrm{drift}} + \beta \mathcal{L}_{\mathrm{smooth}} + \gamma \mathcal{L}_{\mathrm{wig}},
+\]
+where \(\alpha,\beta,\gamma\) weight the drift, smoothness, and wiggliness terms relative to reconstruction.
+
+\noindent\textbf{Reconstruction \(\mathcal{L}_{\mathrm{recon}}\).} Minimizes the expected squared reconstruction error between the input and its decoded map,
+\[
+ \mathcal{L}_{\mathrm{recon}} = \mathbb{E}\!\left[\lVert x_t - \phi(x_t) \rVert_2^2\right].
+\]
+
+\noindent\textbf{Drift \(\mathcal{L}_{\mathrm{drift}}\).} Penalizes discrepancies in the discrete time rate of change of the residual displacement over step \(\Delta t\),
+\[
+ v_t = \frac{(x_t - \phi(x_t)) - (x_{t-1} - \phi(x_{t-1}))}{\Delta t},
+\]
+matching consecutive drift rates and aligning the evolution of the mapped state across sessions.
+
+\noindent\textbf{Smoothness \(\mathcal{L}_{\mathrm{smooth}}\).} Regularizes temporal and local variation of the representation and predicted trajectory so transitions remain controlled when inputs vary little.
+
+\noindent\textbf{Sobolev wiggliness \(\mathcal{L}_{\mathrm{wig}}\).} Penalizes high-frequency curvature and derivative roughness (Sobolev wiggliness) of the latent and reconstructed map so trajectories do not oscillate excessively while preserving genuine shifts.
+
+The encoder uses hidden layers of widths 64 and 32 with GELU activations, paired with a mirrored decoder. We train on data through 2024 using Adam (learning rate \(0.002\), batch size 512) for 24 epochs with random seed 491. The trained model then processes predicted bounds to produce forecast trajectories.s
+
+\section{Experiments}
+\subsection{Single-market forecast results}
+For the close, one-session mean squared errors across stocks were 325.0 for the Student-\(t\) walk, 325.9 for the RNN, 327.5 for the LSTM, and 330.0 for the Time2Vec Transformer, all in squared dollars. With 30-session blocks the scores rose to 4,244.0, 4,522.1, 4,744.9, and 5,054.4, respectively. Each block score averages across leads. Figure~\ref{fig:spot} contrasts a fixed forecast origin with rolling updates, so differences between the panels also reflect how often models receive new observations.
+
+\begin{inlinefigure}
+\includegraphics[width=\linewidth]{spot_comparison.png}
+\caption{AAPL close forecasts, January--April 2026. The left panel uses a single December 31 origin. The right panel updates after each five-session block. Shading shows the 80\% Student-\(t\) interval.}
+\label{fig:spot}
+\end{inlinefigure}
+
+\newpage
+\subsection{Protocol and baselines}
+At leads 1, 5, 10, 15, and 30 we score 219, 215, 210, 205, and 190 matched issue dates per ticker, respectively. Persistence repeats the latest observed edges. The historical baseline estimates each ticker's 10th and 90th percentiles of simple returns at each lead through 2024 and converts the interval to price units using the issue close.
+
+Edge MSE averages squared errors in the two envelope edges, with each error expressed as a percentage of the issue close. Let \(P\) be the realized closing price and \([L_{\mathrm{pred}},U_{\mathrm{pred}}]\) the forecast interval. Coverage is the share of closes inside that interval. The interval score for nominal 80\% coverage is
+\[
+ \underbrace{U_{\mathrm{pred}}-L_{\mathrm{pred}}}_{\text{interval width}}
+ +10\Bigl(\underbrace{\max(0,L_{\mathrm{pred}}-P)}_{\text{miss below}}
+         +\underbrace{\max(0,P-U_{\mathrm{pred}})}_{\text{miss above}}\Bigr).
+\]
+Inside the interval, both miss terms are zero. The factor 10 is \(2/(1-0.80)\), the penalty multiplier for an 80\% interval. For a \$100--\$110 forecast and a \$113 close, the score is \(10+10\times3=40\) before normalization. We express scores as a percentage of the issue close, average across issue dates, and give each stock equal weight.
+
+\subsection{Cross-market results and attention ablation}
+Figure~\ref{fig:holdout} shows all 30 leads, and Table~\ref{tab:holdout} gives lead-15 values. The Transformer and persistence cover roughly 70\% of closes at lead 1, but only 22.0\% and 24.9\% at lead 30. At lead 30 the Transformer improves edge MSE slightly against persistence (519.40 versus 524.93), while coverage and interval score deteriorate. Fitting a filtered envelope does not optimize quantile loss against the close.
+
+Historical quantiles lower the interval score at leads 1, 5, 10, 15, and 30. At lead 15 they reach 65.4\% coverage and a score of 54.22, compared with 33.0\% and 76.70 for the cross-market model. Both fall short of 80\%. These scores evaluate the bands at each fixed lead. Calibration of the displayed mixture across leads remains untested.
+
+The attention ablation retrains the same architecture with each stock attending only to its own history. It keeps parameter sharing, training data, four epochs, loss, optimizer, and seed fixed. Same-stock attention gives slightly smaller edge MSE at leads 1, 10, 15, and 30. Cross-stock attention does slightly better at lead 5. With effectively identical lead-15 coverage, this run offers no consistent evidence that allowing cross-stock attention improves forecasting.
+
+\begin{inlinetable}
+\small
+\caption{Lead-15 holdout averages across 20 stocks. The edge MSE is in squared percentage points. Historical quantiles target the close directly.}
+\label{tab:holdout}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Method & Edge MSE & Close coverage (\%) & Interval score (\%)\\
+\midrule
+Persistence & 180.08 & 34.9 & 75.52\\
+Historical quantiles & -- & 65.4 & 54.22\\
+Same-stock attention & 178.41 & 33.0 & 76.08\\
+Cross-stock attention & 181.83 & 33.0 & 76.70\\
+\bottomrule
+\end{tabular}
+\end{inlinetable}
+
+\begin{inlinefigure}
+\includegraphics[width=\linewidth]{holdout.png}
+\caption{Fixed-lead scores on the 2026 holdout. The dotted line marks the nominal 80\% coverage target. Historical quantiles improve interval scores, while coverage remains below the nominal target.}
+\label{fig:holdout}
+\end{inlinefigure}
+
+\newpage
+\subsection{Distribution and latent demonstrations}
+Figure~\ref{fig:densities} compares historical return correlations with the model's joint forecast for AAPL and NVDA. The correlations use realized returns through 2024. The joint density also uses each stock's forecast edges at the June 1 issue date. The surface illustrates modeled dependence. We did not score it against realized pairs.
+
+\begin{inlinefigure}
+\includegraphics[width=.48\linewidth]{correlation.png}\hfill
+\includegraphics[width=.48\linewidth]{joint.png}
+\caption{Left: Pearson correlations of 15-session log returns through 2024, with AAPL and NVDA outlined. Right: their joint return density for the June 1, 2026 issue date, averaged over the next 15 leads. The copula uses a separate, rank-based correlation estimate.}
+\label{fig:densities}
+\end{inlinefigure}
+
+On 2026 observed states, the 95th percentile relative slope was 2.33 for nearest neighbors and 2.25 for consecutive states. The median temporal slope was 1.03 among active transitions, and 97.9\% reached the floor of 0.25. The 3D trajectory and 2D projection in Figure~\ref{fig:latent} show the same encoded states. These results describe latent geometry. Testing whether the penalties improve forecasts would require a reconstruction-only comparison and a quantitative latent forecast benchmark.
+
+\begin{inlinefigure}
+\includegraphics[width=\linewidth]{latent.png}
+\caption{AAPL and NVDA latent paths at the June 1, 2026 issue date. Solid lines trace the previous 30 sessions. Large dots mark the issue-date states. Dashed lines connect the saved forecast states at leads 1, 3, 6, 10, and 15.}
+\label{fig:latent}
+\end{inlinefigure}
+
+\clearpage
+\section{Conclusion}
+The project moved from forecasting individual price paths to forecasting the edges of a causal envelope and using them to define non-Gaussian conditional distributions. Daily close changes favored Student-\(t\) over Gaussian fits on the fitting sample. The latent maps retained visible movement while limiting most measured local slopes. These findings support the descriptive and visualization components of the approach.
+
+Forecast calibration remains the main limitation. The model's edges define nominal quantiles mathematically, while observed close coverage drops sharply with lead. Historical return quantiles and band persistence are demanding benchmarks, and all-stock attention did not consistently improve scores over the matched same-stock restriction. These results concern one technology-stock cohort and one chronological test period. The accuracy of joint tails and trading performance remain open questions.
+
+The first follow-up would train the lower and upper bounds directly against the realized closes using 10th- and 90th-percentile losses, then check coverage on a separate calibration period. That targets the quantity used in the holdout evaluation. Repeating the comparison over other market periods and random seeds would test stability. A multivariate forecast score could assess whether the copula adds value over independent marginals.
+
+\paragraph{Proposed latent-loss extension.}
+Let \(e_t=x_t-\phi(x_t)\) be the difference between an input and its reconstruction. The residual step \(e_t-e_{t-1}\) measures how reconstruction error changes in one trading session. Penalizing that step would encourage the decoded distributions to follow changes in the inputs, while the reconstruction loss would still be needed to control persistent error. A Sobolev-style penalty on the squared second difference \(z_{t+1}-2z_t+z_{t-1}\) could discourage abrupt changes in latent velocity. It could also flatten genuine regime shifts, so its effect should be tested against the edge-drift, ceiling, and floor objective used for the saved results. Derivative pricing remains a separate extension requiring additional assumptions.
+
+\paragraph{Supplementary material.}
+The \href{\repo}{GitHub repository}
+contains the fixed snapshot, model scripts, distribution galleries,
+and forecast results. The \href{\demo}{interactive explorer}
+includes adjustable envelope and mixture views, interval benchmarks,
+a pairwise joint density, and synchronized 3D and 2D latent views.
+Observed price lines use saved Yahoo Finance closes.
+Forecast bands, densities, and latent paths use the saved model
+outputs. The project also contains \texttt{report\_visuals.py}
+and \texttt{report\_results.py}.
+
+\begin{thebibliography}{10}
+\small
+\setlength{\itemsep}{0pt}
+\bibitem{cont} R. Cont, \emph{Empirical properties of asset returns: stylized facts and statistical issues}, Quantitative Finance, vol.~1, no.~2, pp.~223--236, 2001. \href{https://doi.org/10.1080/713665670}{doi:10.1080/713665670}.
+\bibitem{kim} S.-J. Kim, K. Koh, S. Boyd, and D. Gorinevsky, \emph{\(\ell_1\) trend filtering}, SIAM Review, vol.~51, no.~2, pp.~339--360, 2009. \href{https://doi.org/10.1137/070690274}{doi:10.1137/070690274}.
+\bibitem{lstm} S. Hochreiter and J. Schmidhuber, \emph{Long short-term memory}, Neural Computation, vol.~9, no.~8, pp.~1735--1780, 1997. \href{https://doi.org/10.1162/neco.1997.9.8.1735}{doi:10.1162/neco.1997.9.8.1735}.
+\bibitem{attention} A. Vaswani et al., \emph{Attention is all you need}, in Advances in Neural Information Processing Systems, 2017. \href{https://arxiv.org/abs/1706.03762}{arXiv:1706.03762}.
+\bibitem{time2vec} S. M. Kazemi et al., \emph{Time2Vec: Learning a vector representation of time}, 2019. \href{https://arxiv.org/abs/1907.05321}{arXiv:1907.05321}.
+\bibitem{rasul} K. Rasul, A.-S. Sheikh, I. Schuster, U. Bergmann, and R. Vollgraf, \emph{Multivariate probabilistic time series forecasting via conditioned normalizing flows}, in ICLR, 2021. \href{https://arxiv.org/abs/2002.06103}{arXiv:2002.06103}.
+\bibitem{gneiting} T. Gneiting and A. E. Raftery, \emph{Strictly proper scoring rules, prediction, and estimation}, J. Amer. Statist. Assoc., vol.~102, no.~477, pp.~359--378, 2007. \href{https://doi.org/10.1198/016214506000001437}{doi:10.1198/016214506000001437}.
+\bibitem{hinton} G. E. Hinton and R. R. Salakhutdinov, \emph{Reducing the dimensionality of data with neural networks}, Science, vol.~313, no.~5786, pp.~504--507, 2006. \href{https://doi.org/10.1126/science.1127647}{doi:10.1126/science.1127647}.
+\bibitem{yahoo} Yahoo Finance, \emph{Historical stock prices and data}. \href{https://finance.yahoo.com/quote/PLTR/history/}{Historical quote listing}.
+\bibitem{yfinance} R. Aroussi, \emph{yfinance}, Python library. \href{https://github.com/ranaroussi/yfinance}{Source repository}.
+\end{thebibliography}
+\end{document}
